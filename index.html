@@ -1,0 +1,2510 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام المذخر الرقمي MSL</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/vanilla-calendar-pro/build/vanilla-calendar.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/vanilla-calendar-pro/build/vanilla-calendar.min.js" defer></script>
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            overflow-x: hidden;
+        }
+        #add-item-modal, #sessions-panel, #update-system-modal, #manage-items-modal, #bulk-add-modal, #balance-management-page, #bulk-balance-modal, #about-modal, #cloud-sync-modal, #login-screen, #messaging-modal, #calendar-modal {
+            z-index: 50;
+        }
+        #sync-menu, #export-menu, #print-menu, #attachment-menu {
+            z-index: 60;
+        }
+        #sessions-panel {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 100vh;
+            width: 320px;
+            background-color: #1f2937;
+            color: white;
+            transform: translateX(-100%);
+            transition: transform 0.3s ease-in-out;
+            box-shadow: 0 0 20px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+        }
+        #sessions-panel.open {
+            transform: translateX(0);
+        }
+        #sessions-list, #manageable-items-list, #about-modal .modal-content, #messaging-users, #messaging-chat-window {
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+        #intro-sky {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(ellipse at bottom, #1B2735 0%, #090A0F 100%);
+            overflow: hidden;
+            z-index: 9999;
+            opacity: 1;
+            transition: opacity 1.5s ease-in-out;
+        }
+        #intro-sky.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .star {
+            position: absolute;
+            background-color: white;
+            border-radius: 50%;
+            animation: twinkle 4s infinite ease-in-out;
+        }
+        #stars-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+        }
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.5; transform: scale(0.8); }
+            50% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes shooting-star {
+            0% { transform: translate(150vw, -50vh) scale(0); opacity: 1; }
+            70% { opacity: 1; }
+            100% { transform: translate(-30vw, 80vh) scale(1); opacity: 0; }
+        }
+        .shooting-star {
+             position: absolute;
+             height: 2px;
+             background: linear-gradient(-45deg, rgba(255, 255, 255, 1), rgba(255, 255, 255, 0));
+             border-radius: 999px;
+             filter: drop-shadow(0 0 6px white);
+             animation: shooting-star 5s ease-in-out infinite;
+        }
+        #intro-title-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #fff;
+            opacity: 0;
+            animation: fade-in-title 2s ease-out 1s forwards;
+        }
+        #intro-title-container h1 { font-size: 3rem; font-weight: 700; text-shadow: 0 0 10px rgba(255,255,255,0.7); }
+        #intro-title-container h2 { font-size: 5rem; font-weight: 900; color: #a7d7ff; text-shadow: 0 0 15px #a7d7ff, 0 0 30px #a7d7ff; }
+        @keyframes fade-in-title { to { opacity: 1; } }
+        .flying-paper {
+            position: absolute;
+            left: 60px; /* Start position */
+            opacity: 0;
+            animation: fly-across 2s ease-in-out forwards;
+        }
+        @keyframes fly-across {
+            0% { transform: translateX(0) scale(0.8); opacity: 0; }
+            20% { transform: translateX(20px) scale(1); opacity: 1; }
+            80% { transform: translateX(180px) scale(1); opacity: 1; }
+            100% { transform: translateX(220px) scale(0.8); opacity: 0; }
+        }
+        .flying-logo {
+            position: fixed;
+            z-index: 10000;
+            color: #a7d7ff;
+            text-shadow: 0 0 15px #a7d7ff, 0 0 30px #a7d7ff;
+            font-weight: 900;
+            transition: all 1s ease-in-out;
+            font-family: 'Cairo', sans-serif;
+            will-change: top, left, font-size, color;
+        }
+        .status-indicator {
+            transition: opacity 0.3s ease-in-out;
+        }
+        .main-content.hidden {
+            display: none;
+        }
+        .delete-message-btn {
+            display: none;
+            cursor: pointer;
+            margin-right: 8px;
+        }
+        .message-bubble:hover .delete-message-btn {
+            display: inline-block;
+        }
+        #unread-indicator {
+            position: absolute;
+            top: -15px; /* Adjusted for new size */
+            left: -28px; /* Adjusted for new size */
+            background-color: white;
+            color: #ef4444;
+            font-size: 20px; /* Increased size */
+            font-weight: bold;
+            padding: 2px 8px; /* Adjusted for new size */
+            border-radius: 12px; /* Adjusted for new size */
+            border: 2px solid #ef4444;
+            display: none;
+        }
+        #record-voice-btn.recording, #call-btn.calling {
+            background-color: #ef4444;
+            color: white;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        /* New Analog Clock Styles */
+        #analog-clock-display .hand {
+            --tw-bg-opacity: 1;
+            background-color: rgb(37 99 235 / var(--tw-bg-opacity)); /* bg-blue-600 */
+            position: absolute;
+            bottom: 50%;
+            left: 50%;
+            transform-origin: bottom;
+            border-radius: 9999px;
+        }
+        #analog-clock-display .hour-hand { width: 4px; height: 25%; }
+        #analog-clock-display .minute-hand { width: 2px; height: 40%; }
+        #analog-clock-display .center-dot {
+            width: 8px;
+            height: 8px;
+            background-color: #ef4444; /* red-500 */
+            border-radius: 9999px;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div id="intro-sky">
+        <div id="stars-container"></div>
+        <div class="shooting-star" style="top: 10%; right: 0; width: 150px; animation-delay: 1s;"></div>
+        <div class="shooting-star" style="top: 50%; right: 0; width: 100px; animation-delay: 2.5s;"></div>
+        <div id="intro-title-container">
+            <h1>نظام المذخر الرقمي</h1>
+            <h2 id="intro-logo">MSL</h2>
+        </div>
+    </div>
+    
+    <div id="login-screen" class="fixed inset-0 bg-gray-200 flex items-center justify-center p-4" style="z-index: 1000; display: none;">
+        <div class="w-full max-w-sm bg-white rounded-2xl shadow-lg p-8">
+            <h2 class="text-3xl font-bold text-center text-gray-900 mb-2">تسجيل الدخول</h2>
+            <p class="text-center text-gray-500 mb-6">مرحباً بك في نظام المذخر الرقمي</p>
+            <div id="login-error" class="text-red-500 text-center mb-4 font-semibold" style="display: none;">اسم المستخدم أو كلمة المرور غير صحيحة.</div>
+            <div class="space-y-4">
+                <input type="text" id="username-input" placeholder="اسم المستخدم (مثال: احمد، ضيف)" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input type="password" id="password-input" placeholder="كلمة المرور" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <button id="login-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg mt-8 shadow-md">دخول</button>
+        </div>
+    </div>
+
+    <div id="main-content" class="main-content hidden">
+        <div id="sessions-panel">
+            <div class="p-4 bg-gray-900 flex justify-between items-center">
+                <h3 class="text-xl font-bold">الجلسات المحفوظة</h3>
+                <button id="close-sessions-panel-btn" class="text-gray-300 hover:text-white">&times;</button>
+            </div>
+            <div class="p-4 border-b border-gray-700">
+                <button id="save-session-btn" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg mb-3">حفظ الجلسة الحالية</button>
+                <div class="flex gap-2">
+                    <button id="import-sessions-btn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg text-sm">استيراد</button>
+                    <button id="export-sessions-btn" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-lg text-sm">تصدير</button>
+                </div>
+            </div>
+            <div id="sessions-list" class="p-2 space-y-2"></div>
+        </div>
+
+        <div id="balance-management-page" class="fixed inset-0 bg-gray-100 p-4 sm:p-6 md:p-8" style="display: none;">
+            <div class="bg-white rounded-2xl shadow-lg h-full flex flex-col">
+                <div class="p-4 border-b flex justify-between items-center flex-wrap gap-2">
+                    <h2 class="text-2xl font-bold text-gray-900">إدارة أرصدة المواد</h2>
+                    <button id="close-balance-page-btn" class="text-gray-500 hover:text-gray-800 text-3xl">&times;</button>
+                </div>
+                <div class="p-4 flex flex-wrap gap-3 items-center border-b">
+                    <input type="text" id="balance-search-input" placeholder="ابحث برمز أو وصف المادة..." class="flex-grow p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <span id="balance-save-status" class="status-indicator text-sm font-semibold text-orange-600 opacity-0">توجد تعديلات غير محفوظة</span>
+                    <button id="save-balance-changes-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg shadow-md">حفظ التعديلات</button>
+                    <button id="clear-all-balances-btn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg shadow-md">مسح الكل</button>
+                </div>
+                <div id="balance-items-list" class="flex-grow overflow-y-auto p-4 space-y-3">
+                    </div>
+            </div>
+        </div>
+
+        <div class="container mx-auto p-4 sm:p-6 md:p-8 max-w-4xl" style="opacity: 0; transition: opacity 1s ease-in;">
+            <div class="bg-white rounded-2xl shadow-lg p-6 md:p-8 relative">
+                <div class="absolute top-6 left-6 flex items-center gap-4">
+                    <button id="messaging-btn" title="المراسلة" class="relative text-gray-600 hover:text-blue-600 transition-colors">
+                        <div id="unread-indicator">غير مقروء</div>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 20 20" fill="currentColor"><path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C6.477 18 2 13.523 2 8V3z" /><path d="M15.5 2a.5.5 0 01.5.5v2a.5.5 0 01-1 0v-2a.5.5 0 01.5-.5zM15.5 6a.5.5 0 01.5.5v2a.5.5 0 01-1 0v-2a.5.5 0 01.5-.5z" /></svg>
+                    </button>
+                    <button id="logout-btn" title="تسجيل الخروج" class="text-gray-600 hover:text-red-600 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z" clip-rule="evenodd" /></svg>
+                    </button>
+                </div>
+
+                <div id="final-logo-placeholder" class="absolute top-6 right-6 text-2xl font-bold text-gray-800 opacity-0 transition-opacity duration-500 cursor-pointer hover:text-blue-600" style="font-family: 'Cairo', sans-serif;" title="حول البرنامج">MSL</div>
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl sm:text-3xl font-bold text-gray-900 leading-tight">
+                        وزارة الصحة<br>
+                        مستشفى ام قصر العام<br>
+                        مذخر الادوية و المستلزمات الطبية والمواد المختبرية
+                    </h2>
+                    <div class="flex justify-center items-center gap-4 mt-4">
+                        <p class="text-gray-600 font-semibold text-lg">النسخة المحدثة للقائمة الاساسية 2025</p>
+                        <div id="datetime-wrapper" class="flex flex-col items-center">
+                            <div id="clock-icon" class="w-28 h-20 bg-white border-2 border-gray-200 rounded-lg shadow-sm flex items-center justify-center text-blue-600 font-bold text-3xl font-mono cursor-pointer mb-2 relative overflow-hidden">
+                                <span id="digital-clock-display" class="tracking-wider"></span>
+                                <div id="analog-clock-display" class="hidden w-full h-full relative">
+                                    <div class="hand hour-hand"></div>
+                                    <div class="hand minute-hand"></div>
+                                    <div class="center-dot"></div>
+                                </div>
+                            </div>
+                            <div id="date-icon" class="bg-white border border-gray-200 rounded-md shadow-sm px-3 py-1 text-blue-600 font-semibold text-xs cursor-pointer">
+                                <span id="date-display"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="main-toolbar" class="mb-6 flex flex-wrap items-center justify-center gap-3">
+                    <div class="relative">
+                        <button id="sync-menu-btn" class="flex flex-col items-center justify-center w-20 h-18 sm:w-24 sm:h-20 bg-purple-600 text-white font-bold rounded-lg shadow-md hover:bg-purple-700 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mb-1" viewBox="0 0 20 20" fill="currentColor"><path d="M3 12v3c0 1.657 4.03 3 9 3s9-1.343 9-3v-3c0 1.657-4.03 3-9 3s-9-1.343-9-3z" /><path d="M3 7v3c0 1.657 4.03 3 9 3s9-1.343 9-3V7c0 1.657-4.03 3-9 3s-9-1.343-9-3z" /><path d="M12 2C6.477 2 2 3.343 2 5v3c0 1.657 4.03 3 9 3s9-1.343 9-3V5c0-1.657-4.477-3-10-3z" /></svg>
+                            <span class="text-xs">بيانات النظام</span>
+                        </button>
+                        <div id="sync-menu" class="origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none hidden" role="menu" aria-orientation="vertical" aria-labelledby="sync-menu-btn">
+                            <div class="py-1" role="none">
+                                <a href="#" id="export-system-data-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">📤 تصدير بيانات النظام</a>
+                                <a href="#" id="import-system-data-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">📥 استيراد بيانات النظام</a>
+                                <a href="#" id="show-cloud-sync-modal-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">☁️ مزامنة سحابية</a>
+                                <hr>
+                                <a href="#" id="reset-system-data-btn" class="text-red-600 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">⚠️ استعادة البيانات الافتراضية</a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="show-balance-page-btn" class="flex flex-col items-center justify-center w-20 h-18 sm:w-24 sm:h-20 bg-blue-500 text-white font-bold rounded-lg shadow-md hover:bg-blue-600 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mb-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 3a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2V5a2 2 0 00-2-2H5zm3 2a1 1 0 000 2h2a1 1 0 100-2H8zm0 3a1 1 0 000 2h2a1 1 0 100-2H8zm0 3a1 1 0 000 2h2a1 1 0 100-2H8z" clip-rule="evenodd" /></svg>
+                        <span class="text-xs">رصيد المواد</span>
+                    </button>
+
+                    <button id="show-bulk-balance-modal-btn" class="flex flex-col items-center justify-center w-20 h-18 sm:w-24 sm:h-20 bg-sky-600 text-white font-bold rounded-lg shadow-md hover:bg-sky-700 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mb-1" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M5 3a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2V5a2 2 0 00-2-2H5zm2 4a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd" />
+                            <path d="M13 11h-2V9h-2v2H7v2h2v2h2v-2h2z" />
+                        </svg>
+                         <span class="text-xs">اضافة رصيد</span>
+                    </button>
+
+                    <button id="show-update-system-modal-btn" class="flex flex-col items-center justify-center w-20 h-18 sm:w-24 sm:h-20 bg-green-500 text-white font-bold rounded-lg shadow-md hover:bg-green-600 transition-colors">
+                         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mb-1" viewBox="0 0 20 20" fill="currentColor"><path d="M16 3H5C3.9 3 3 3.9 3 5v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V8l-6-5zM5 19V5h9v5h5v9H5z"/><path d="M13 14h-2v-2H9v2H7v2h2v2h2v-2h2z"/></svg>
+                         <span class="text-xs">إضافة دائمية</span>
+                    </button>
+                    <button id="show-bulk-add-modal-btn" class="flex flex-col items-center justify-center w-20 h-18 sm:w-24 sm:h-20 bg-indigo-600 text-white font-bold rounded-lg shadow-md hover:bg-indigo-700 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mb-1" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" /><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm1 2a1 1 0 011-1h2a1 1 0 110 2h-2a1 1 0 01-1-1zm-1 3a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd" /></svg>
+                         <span class="text-xs">إضافة متعددة</span>
+                    </button>
+                    <button id="show-manage-items-modal-btn" class="flex flex-col items-center justify-center w-20 h-18 sm:w-24 sm:h-20 bg-slate-600 text-white font-bold rounded-lg shadow-md hover:bg-slate-700 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mb-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0L7.86 5.89a1 1 0 01-.95.69h-2.9a1 1 0 00-.98 1.25l.57 2.1a1 1 0 01-.36 1.11l-2.2 1.74a1 1 0 00-.32 1.41l1.62 2.32a1 1 0 01.36 1.11l-.57 2.1a1 1 0 00.98 1.25h2.9a1 1 0 01.95.69l.65 2.72c.38 1.56 2.6 1.56 2.98 0l.65-2.72a1 1 0 01.95-.69h2.9a1 1 0 00.98-1.25l-.57-2.1a1 1 0 01.36-1.11l2.2-1.74a1 1 0 00.32-1.41l-1.62-2.32a1 1 0 01-.36-1.11l.57-2.1A1 1 0 0015.05 6.58h-2.9a1 1 0 01-.95-.69L11.49 3.17zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" /></svg>
+                        <span class="text-xs">إدارة النظام</span>
+                    </button>
+                </div>
+                <div id="selected-items-container" class="mt-8">
+                    <div class="flex flex-col sm:flex-row justify-center items-center mb-4 pb-4 border-b">
+                        <div id="action-buttons" class="flex flex-wrap items-center justify-center gap-3">
+
+                            <button id="toggle-sessions-panel-btn" class="flex items-center gap-2 w-32 justify-center bg-gray-700 text-white font-bold py-2 px-4 rounded-lg shadow-md hover:bg-gray-800 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z"></path></svg>
+                                <span>الجلسات</span>
+                            </button>
+
+                            <button id="sort-btn" class="flex items-center w-32 justify-center bg-yellow-500 text-white font-bold py-2 px-4 rounded-lg shadow-md hover:bg-yellow-600 transition-colors">ترتيب أبجدي</button>
+
+                            <div class="relative inline-block text-left w-32">
+                                <button id="print-menu-btn" class="flex items-center gap-2 w-full justify-center bg-cyan-600 text-white font-bold py-2 px-4 rounded-lg shadow-md hover:bg-cyan-700 transition-colors">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 4v3H4a2 2 0 00-2 2v6a2 2 0 002 2h1v-4a1 1 0 011-1h8a1 1 0 011 1v4h1a2 2 0 002-2V9a2 2 0 00-2-2h-1V4a2 2 0 00-2-2H7a2 2 0 00-2 2zm8 0H7v3h6V4zm0 8H7v4h6v-4z" clip-rule="evenodd"></path></svg>
+                                    <span>طباعة</span>
+                                </button>
+                                <div id="print-menu" class="origin-top-left absolute left-0 mt-2 w-56 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none hidden" role="menu" aria-orientation="vertical" aria-labelledby="print-menu-btn">
+                                    <div class="py-1" role="none">
+                                        <a href="#" id="print-official-purchase-request-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100 font-bold" role="menuitem">📄 طباعة طلب شراء رسمي</a>
+                                        <a href="#" id="print-purchase-list-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">📋 طباعة قائمة شراء</a>
+                                        <a href="#" id="print-needs-list-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">📝 طباعة قائمة احتياج</a>
+                                        <hr class="my-1">
+                                        <a href="#" id="print-balances-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100 font-bold" role="menuitem">📊 طباعة رصيد المواد</a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="relative inline-block text-left w-32">
+                                <button type="button" class="inline-flex justify-center w-full rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-600 text-sm font-medium text-white hover:bg-green-700 focus:outline-none" id="menu-button" aria-expanded="true" aria-haspopup="true">
+                                    تصدير كـ
+                                    <svg class="-mr-1 ml-2 h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                                </button>
+                                <div id="export-menu" class="origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none hidden" role="menu" aria-orientation="vertical" aria-labelledby="menu-button">
+                                    <div class="py-1" role="none">
+                                        <a href="#" id="export-official-purchase-request-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100 font-bold" role="menuitem">📝 طلب شراء رسمي (Word)</a>
+                                        <a href="#" id="export-purchase-list-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">📋 قائمة شراء (Word)</a>
+                                        <hr class="my-1">
+                                        <a href="#" id="export-doc-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">📄 قائمة احتياج (word)</a>
+                                        <a href="#" id="export-excel-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100" role="menuitem">📊 قائمة احتياج (Excel)</a>
+                                        <hr class="my-1">
+                                        <a href="#" id="export-balances-doc-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100 font-bold" role="menuitem">📄 تصدير الأرصدة (Word)</a>
+                                        <a href="#" id="export-balances-excel-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100 font-bold" role="menuitem">📊 تصدير الأرصدة (Excel)</a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button id="clear-btn" class="flex items-center w-32 justify-center bg-red-600 text-white font-bold py-2 px-4 rounded-lg shadow-md hover:bg-red-700 transition-colors">مسح الكل</button>
+                        </div>
+                    </div>
+
+                    <div class="relative mt-6">
+                        <input type="text" id="searchInput" placeholder="ابحث برمز أو وصف المادة..." class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        </span>
+                    </div>
+                    <div id="results" class="max-h-64 overflow-y-auto border rounded-lg bg-gray-50 mb-8"></div>
+
+                    <div id="selected-items-list" class="space-y-4">
+                        <p class="placeholder text-center text-gray-500 py-8">القائمة فارغة. ابحث عن مادة لإضافتها.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <input type="file" id="import-file-input" class="hidden" accept=".json">
+    <input type="file" id="import-sessions-file-input" class="hidden" accept=".json">
+    <input type="file" id="attachment-file-input" class="hidden" multiple>
+    
+    <audio id="notification-sound" src="https://cdn.pixabay.com/download/audio/2021/08/04/audio_bb630cc098.mp3?filename=notification-sound-7062.mp3" preload="auto"></audio>
+    <audio id="call-sound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_723bce248b.mp3?filename=old-telephone-ring-143577.mp3" loop preload="auto"></audio>
+
+
+    <div id="animation-overlay" style="display: none; position: fixed; inset: 0; background-color: rgba(0,0,0,0.7); z-index: 10000; align-items: center; justify-content: center;">
+        <div id="export-animation-content" class="animation-content" style="display: none; position: relative; width: 350px; display: flex; align-items: center; justify-content: space-between; color: white; text-align: center;">
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path d="M3 12v3c0 1.657 4.03 3 9 3s9-1.343 9-3v-3c0 1.657-4.03 3-9 3s-9-1.343-9-3z" /><path d="M3 7v3c0 1.657 4.03 3 9 3s9-1.343 9-3V7c0 1.657-4.03 3-9 3s-9-1.343-9-3z" /><path d="M12 2C6.477 2 2 3.343 2 5v3c0 1.657 4.03 3 9 3s9-1.343 9-3V5c0-1.657-4.477-3-10-3z" /></svg>
+                <p class="mt-2 font-bold">النظام الحالي</p>
+            </div>
+            <div class="flying-paper">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-blue-300" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd" /></svg>
+            </div>
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1H8a3 3 0 00-3 3v1.586l-1.707-1.707A1 1 0 002 13.586V6z" clip-rule="evenodd" /><path d="M6 12a2 2 0 012-2h8a2 2 0 012 2v2a2 2 0 01-2 2H8a2 2 0 01-2-2v-2z" /></svg>
+                <p class="mt-2 font-bold">ملف التصدير</p>
+            </div>
+        </div>
+        <div id="import-animation-content" class="animation-content" style="display: none; position: relative; width: 350px; display: flex; align-items: center; justify-content: space-between; color: white; text-align: center;">
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1H8a3 3 0 00-3 3v1.586l-1.707-1.707A1 1 0 002 13.586V6z" clip-rule="evenodd" /><path d="M6 12a2 2 0 012-2h8a2 2 0 012 2v2a2 2 0 01-2 2H8a2 2 0 01-2-2v-2z" /></svg>
+                <p class="mt-2 font-bold">الملف المستورد</p>
+            </div>
+             <div class="flying-paper">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-green-300" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd" /></svg>
+            </div>
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path d="M3 12v3c0 1.657 4.03 3 9 3s9-1.343 9-3v-3c0 1.657-4.03 3-9 3s-9-1.343-9-3z" /><path d="M3 7v3c0 1.657 4.03 3 9 3s9-1.343 9-3V7c0 1.657-4.03 3-9 3s-9-1.343-9-3z" /><path d="M12 2C6.477 2 2 3.343 2 5v3c0 1.657 4.03 3 9 3s9-1.343 9-3V5c0-1.657-4.477-3-10-3z" /></svg>
+                <p class="mt-2 font-bold">النظام الحالي</p>
+            </div>
+        </div>
+        <div id="reset-animation-content" class="animation-content" style="display: none; position: relative; width: 350px; display: flex; align-items: center; justify-content: space-between; color: white; text-align: center;">
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 2a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V4a2 2 0 00-2-2H5zm3.293 1.293a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L10 5.414 8.707 6.707a1 1 0 01-1.414-1.414l3-3zM5 10h10v5a1 1 0 01-1 1H6a1 1 0 01-1-1v-5z" clip-rule="evenodd" /></svg>
+                <p class="mt-2 font-bold">البيانات الافتراضية</p>
+            </div>
+             <div class="flying-paper">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-red-300" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd" /></svg>
+            </div>
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path d="M3 12v3c0 1.657 4.03 3 9 3s9-1.343 9-3v-3c0 1.657-4.03 3-9 3s-9-1.343-9-3z" /><path d="M3 7v3c0 1.657 4.03 3 9 3s9-1.343 9-3V7c0 1.657-4.03 3-9 3s-9-1.343-9-3z" /><path d="M12 2C6.477 2 2 3.343 2 5v3c0 1.657 4.03 3 9 3s9-1.343 9-3V5c0-1.657-4.477-3-10-3z" /></svg>
+                <p class="mt-2 font-bold">النظام الحالي</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="add-item-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
+            <h3 class="text-xl font-bold mb-4">إضافة مادة جديدة (مؤقت)</h3>
+            <div class="space-y-4">
+                <input type="text" id="new-item-code" placeholder="رمز المادة (اختياري)" class="w-full p-2 border rounded-md">
+                <input type="text" id="new-item-desc" placeholder="وصف المادة (مطلوب)" class="w-full p-2 border rounded-md">
+                <input type="text" id="new-item-unit" placeholder="وحدة القياس (اختياري)" class="w-full p-2 border rounded-md">
+            </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="cancel-add-item-btn" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">إلغاء</button>
+                <button id="confirm-add-item-btn" class="bg-blue-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-600">إضافة</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="update-system-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
+            <h3 class="text-xl font-bold mb-4">إضافة مادة دائمية للنظام</h3>
+            <div class="space-y-4">
+                <input type="text" id="permanent-item-code" placeholder="رمز المادة (اختياري)" class="w-full p-2 border rounded-md">
+                <input type="text" id="permanent-item-desc" placeholder="وصف المادة (مطلوب)" class="w-full p-2 border rounded-md">
+                <input type="text" id="permanent-item-unit" placeholder="وحدة القياس (مطلوب)" class="w-full p-2 border rounded-md">
+            </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="cancel-update-system-btn" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">إلغاء</button>
+                <button id="confirm-update-system-btn" class="bg-green-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-600">حفظ دائم</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="manage-items-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-3xl h-5/6 flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <div class="flex items-center gap-3">
+                    <h3 class="text-xl font-bold">إدارة مواد النظام</h3>
+                    <span id="system-item-count" class="text-sm font-bold bg-blue-100 text-blue-800 px-2 py-1 rounded-full"></span>
+                </div>
+                <button id="close-manage-modal-btn" class="text-gray-500 hover:text-gray-800 text-2xl">&times;</button>
+            </div>
+            <input type="text" id="manage-items-search-input" placeholder="ابحث في مواد النظام..." class="w-full p-2 border rounded-md mb-4">
+
+            <div id="edit-item-section" class="mb-4 p-4 bg-gray-100 rounded-lg" style="display: none;">
+                <h4 class="font-bold mb-2">تعديل المادة</h4>
+                <input type="hidden" id="edit-item-original-code">
+                <input type="text" id="edit-item-code" placeholder="رمز المادة الجديد" class="w-full p-2 border rounded-md mb-2" style="direction: ltr; text-align: left;">
+                <input type="text" id="edit-item-desc" placeholder="وصف المادة الجديد" class="w-full p-2 border rounded-md mb-2">
+                <input type="text" id="edit-item-unit" placeholder="وحدة القياس الجديدة" class="w-full p-2 border rounded-md mb-3">
+                <div class="flex justify-end gap-2">
+                    <button id="cancel-edit-btn" class="bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-400">إلغاء</button>
+                    <button id="save-edit-btn" class="bg-blue-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-600">حفظ التعديل</button>
+                </div>
+            </div>
+            <div id="manageable-items-list" class="flex-grow overflow-y-auto space-y-2 pr-2 border-t pt-4"></div>
+        </div>
+    </div>
+
+    <div id="bulk-add-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-2xl">
+            <h3 class="text-xl font-bold mb-4">إضافة مواد متعددة يدوياً</h3>
+            <p class="text-sm text-gray-600 mb-3">أدخل كل مادة في سطر جديد. استخدم زر (Tab) للفصل بين الرمز، الوصف، والوحدة.</p>
+            <textarea id="bulk-add-textarea" class="w-full h-48 p-2 border rounded-md font-mono text-sm" placeholder="DIS-CODE-001	Item Description	PCS&#x0a;DIS-CODE-002	Another Item	Kit"></textarea>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="cancel-bulk-add-btn" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">إلغاء</button>
+                <button id="confirm-bulk-add-btn" class="bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700">إضافة المواد</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="bulk-balance-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-2xl">
+            <h3 class="text-xl font-bold mb-4">إضافة أرصدة مواد متعددة يدوياً</h3>
+            <p class="text-sm text-gray-600 mb-3">أدخل كل مادة في سطر جديد. استخدم زر (Tab) للفصل بين رمز المادة والرصيد.</p>
+            <textarea id="bulk-balance-textarea" class="w-full h-48 p-2 border rounded-md font-mono text-sm" placeholder="DIS-CODE-001	150&#x0a;DIS-CODE-002	75"></textarea>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="cancel-bulk-balance-btn" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">إلغاء</button>
+                <button id="confirm-bulk-balance-btn" class="bg-sky-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-700">إضافة الأرصدة</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="about-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-3xl h-5/6 flex flex-col relative">
+             <button id="close-about-modal-btn" class="absolute top-3 left-3 text-gray-500 hover:text-gray-800 text-3xl">&times;</button>
+             <div class="modal-content pr-5">
+                <h2 class="text-2xl font-bold text-gray-900 mb-4 text-center">نظام المذخر الرقمي (MSL)</h2>
+
+                <h3 class="text-lg font-bold text-blue-600 border-b pb-2 mb-3">حقوق النشر والتطوير</h3>
+                <p class="mb-2"><strong>تم تطوير نظام المذخر الرقمي (MSL) بواسطة:</strong></p>
+                <ul class="list-disc pr-6 mb-4">
+                    <li>Pharmacist D. Hussain Alsimari</li>
+                    <li>Pharmacist Waad Alatabi</li>
+                </ul>
+                <p class="mb-4">وهو برنامج متخصص لإدارة قوائم الأدوية والمستلزمات الطبية والمواد المختبرية. تم تصميم هذا النظام لتسهيل وأتمتة العمليات المتعلقة بإعداد قوائم الاحتياج والشراء في المؤسسات الصحية، وتحديداً في مستشفى ام قصر العام، وذلك للنسخة المحدثة للقائمة الأساسية لعام 2025.</p>
+
+                <h3 class="text-lg font-bold text-blue-600 border-b pb-2 mb-3">أهم مميزات ووظائف البرنامج</h3>
+                <ul class="list-disc pr-6 space-y-2">
+                    <li><strong>إدارة البيانات:</strong> يوفر البرنامج واجهة مركزية لإدارة بيانات النظام، بما في ذلك القدرة على تصدير واستيراد قاعدة بيانات المواد بالكامل، بالإضافة إلى خيار استعادة البيانات الافتراضية.</li>
+                    <li><strong>إدارة الأرصدة:</strong> يمكن للمستخدمين تسجيل وتحديث أرصدة المواد المتوفرة في المذخر، مع إمكانية إضافة الأرصدة بشكل فردي أو جماعي (متعدد) لتسهيل عمليات الجرد.</li>
+                    <li><strong>إنشاء القوائم:</strong> يتيح النظام البحث السريع عن المواد وإضافتها إلى قائمة عمل تفاعلية. يمكن للمستخدمين تحديد الكميات المطلوبة (الاحتياج)، سعر المفرد، الرصيد الحالي، ومعدل الصرف الشهري لكل مادة.</li>
+                    <li><strong>خيارات متقدمة للقوائم:</strong> يمكن ترتيب المواد في القائمة أبجديًا، وحفظ جلسات العمل الحالية للرجوع إليها لاحقًا، ومسح القائمة بالكامل بضغطة زر.</li>
+                    <li><strong>الطباعة والتصدير:</strong> يقدم البرنامج خيارات متعددة لطباعة وتصدير القوائم التي تم إنشاؤها، بما في ذلك "طلب شراء رسمي" و"قائمة شراء" و"قائمة احتياج" بصيغ متعددة مثل Word و Excel.</li>
+                    <li><strong>إدارة النظام:</strong> يوفر البرنامج أدوات لإدارة قاعدة بيانات المواد بشكل دائم، حيث يمكن إضافة مواد جديدة بشكل دائمي، أو تعديل بيانات المواد الموجودة، أو حذفها.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <div id="calendar-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-4 w-full max-w-sm">
+            <div id="calendar-container"></div>
+        </div>
+    </div>
+
+
+    <div id="cloud-sync-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
+            <h3 class="text-xl font-bold mb-2">المزامنة السحابية</h3>
+            <p class="text-sm text-gray-500 mb-4">احفظ بياناتك على السحابة أو استرجعها في أي وقت.</p>
+            <div class="bg-gray-100 p-3 rounded-md mb-6 text-center">
+                <p class="text-sm text-gray-600">آخر مزامنة ناجحة:</p>
+                <p id="last-sync-time" class="font-bold text-gray-800">لم تتم المزامنة من قبل</p>
+            </div>
+            <div id="sync-status-message" class="text-center mb-4 font-semibold"></div>
+            <div class="space-y-3">
+                <button id="upload-to-cloud-btn" class="w-full flex items-center justify-center gap-2 bg-blue-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-600 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>
+                    <span>رفع البيانات للسحابة</span>
+                </button>
+                <button id="download-from-cloud-btn" class="w-full flex items-center justify-center gap-2 bg-green-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-600 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                    <span>تنزيل البيانات من السحابة</span>
+                </button>
+            </div>
+            <div class="mt-6 flex justify-end">
+                <button id="cancel-sync-modal-btn" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">إغلاق</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="messaging-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[85vh] flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
+                <h3 class="text-xl font-bold">المراسلة الفورية</h3>
+                <button id="close-messaging-modal-btn" class="text-gray-500 hover:text-gray-800 text-3xl">&times;</button>
+            </div>
+            <div class="flex flex-grow overflow-hidden">
+                <div id="messaging-users" class="w-1/3 bg-gray-100 border-l p-2 space-y-1">
+                    </div>
+                <div class="w-2/3 flex flex-col bg-gray-200">
+                    <div id="chat-header" class="p-3 border-b flex items-center gap-3 bg-gray-100" style="display: none;">
+                        <div class="w-10 h-10 bg-gray-300 rounded-full flex-shrink-0"></div>
+                        <span id="chat-header-name" class="font-bold text-gray-800"></span>
+                    </div>
+                    <div id="messaging-chat-window" class="flex-grow p-4 space-y-4">
+                        <p class="text-center text-gray-500">اختر مستخدماً لبدء المحادثة.</p>
+                    </div>
+                    <div id="call-status" class="p-2 text-center bg-yellow-100 text-yellow-800 font-semibold" style="display: none;"></div>
+                    <div class="p-3 border-t bg-gray-100">
+                        <div class="flex items-center gap-2 bg-white rounded-full p-2">
+                             <button id="call-btn" class="p-2 text-gray-500 hover:bg-gray-200 rounded-full" title="بدء مكالمة صوتية">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C6.477 18 2 13.523 2 8V3z"></path></svg>
+                            </button>
+                            <div class="relative">
+                                <button id="attach-btn" class="p-2 text-gray-500 hover:bg-gray-200 rounded-full" title="إرفاق">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a3 3 0 00-3 3v4a3 3 0 106 0V7a1 1 0 112 0v4a5 5 0 11-10 0V7a3 3 0 013-3z" clip-rule="evenodd" /></svg>
+                                </button>
+                                <div id="attachment-menu" class="hidden absolute bottom-full mb-2 right-0 w-48 bg-white rounded-md shadow-lg ring-1 ring-black ring-opacity-5">
+                                    <div class="py-1">
+                                        <a href="#" id="send-session-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100">ارسال الجلسة الحالية</a>
+                                        <a href="#" id="send-file-btn" class="text-gray-700 block px-4 py-2 text-sm hover:bg-gray-100">ارسال ملف</a>
+                                    </div>
+                                </div>
+                            </div>
+                            <input type="text" id="message-input" placeholder="اكتب رسالتك..." class="flex-grow p-2 bg-transparent focus:outline-none">
+                            <button id="record-voice-btn" class="p-2 text-gray-500 hover:bg-gray-200 rounded-full" title="إرسال بصمة صوت">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" clip-rule="evenodd" /></svg>
+                            </button>
+                             <button id="send-message-btn" class="p-2 text-gray-500 hover:bg-gray-200 rounded-full hidden" title="إرسال">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="incoming-call-modal" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4" style="display: none; z-index: 100;">
+        <div class="bg-white rounded-lg shadow-xl p-8 text-center">
+            <h3 id="caller-name" class="text-2xl font-bold mb-4">مكالمة واردة من...</h3>
+            <div class="flex justify-center gap-4 mt-6">
+                <button id="accept-call-btn" class="bg-green-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-600">قبول</button>
+                <button id="reject-call-btn" class="bg-red-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-red-600">رفض</button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // ### FIREBASE CONFIG ###
+        const firebaseConfig = {
+          apiKey: "AIzaSyCSLEI-KyWt8Xnf8B2hWNdM07pWOH29lrs",
+          authDomain: "my-app-dce5f.firebaseapp.com",
+          projectId: "my-app-dce5f",
+          storageBucket: "my-app-dce5f.firebasestorage.app",
+          messagingSenderId: "1029278820797",
+          appId: "1:1029278820797:web:1977c8543fc875f498cad4",
+          measurementId: "G-F6JWBDH0W0"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+
+        // ### SYSTEM DATA ###
+        const baseData = [];
+        const SYSTEM_SECURITY_CODE = "0000";
+
+        let data = [];
+        let isSortedAlphabetically = false;
+
+        // --- User Authentication and Data Scoping ---
+        let currentUser = null;
+        const users = {
+            "وعد": { password: "0000" },
+            "حسين": { password: "1111" },
+            "علي": { password: "2222" },
+            "احمد": { password: "3333" },
+            "محمد": { password: "4444" },
+            "نذير": { password: "5555" },
+            "حيدر": { password: "6666" },
+            "ضيف": { password: "" } // Guest user
+        };
+
+        function getStorageKey(key) {
+            if (!currentUser) return key; 
+            return `${currentUser}_${key}`;
+        }
+
+        // --- Data Loading and Initialization ---
+        function initializeData() {
+            const importedDataStr = localStorage.getItem(getStorageKey('importedFullData'));
+            if (importedDataStr) {
+                data = JSON.parse(importedDataStr);
+            } else {
+                let workingData = JSON.parse(JSON.stringify(baseData));
+                const deletedCodes = JSON.parse(localStorage.getItem(getStorageKey('deletedBaseItems')) || '[]');
+                if (deletedCodes.length > 0) {
+                    workingData = workingData.filter(item => !deletedCodes.includes(item.code));
+                }
+                const editedItems = JSON.parse(localStorage.getItem(getStorageKey('editedBaseItems')) || '{}');
+                workingData.forEach(item => {
+                    if (editedItems[item.code]) {
+                        item.description = editedItems[item.code].description;
+                        item.unit = editedItems[item.code].unit;
+                    }
+                });
+                const customItems = JSON.parse(localStorage.getItem(getStorageKey('permanentCustomItems')) || '[]');
+                data = workingData.concat(customItems);
+            }
+            loadBalances();
+        }
+
+        function loadBalances() {
+            const savedBalances = JSON.parse(localStorage.getItem(getStorageKey('systemItemBalances')) || '{}');
+            data.forEach(item => {
+                if (item.code && savedBalances[item.code] !== undefined) {
+                    item.balance = savedBalances[item.code];
+                } else {
+                    item.balance = item.balance || ''; // Ensure balance property exists
+                }
+            });
+        }
+        
+        // --- DOM Elements ---
+        const loginScreen = document.getElementById('login-screen');
+        const mainContent = document.getElementById('main-content');
+        const usernameInput = document.getElementById('username-input');
+        const passwordInput = document.getElementById('password-input');
+        const loginBtn = document.getElementById('login-btn');
+        const loginError = document.getElementById('login-error');
+        const logoutBtn = document.getElementById('logout-btn');
+
+        const searchInput = document.getElementById('searchInput');
+        const resultsContainer = document.getElementById('results');
+        const selectedItemsList = document.getElementById('selected-items-list');
+        const actionButtons = document.getElementById('action-buttons');
+        const clearBtn = document.getElementById('clear-btn');
+        const sortBtn = document.getElementById('sort-btn');
+        const menuButton = document.getElementById('menu-button');
+        const exportMenu = document.getElementById('export-menu');
+        const showBalancePageBtn = document.getElementById('show-balance-page-btn');
+        const addItemModal = document.getElementById('add-item-modal');
+        const cancelAddItemBtn = document.getElementById('cancel-add-item-btn');
+        const confirmAddItemBtn = document.getElementById('confirm-add-item-btn');
+        const newItemCodeInput = document.getElementById('new-item-code');
+        const newItemDescInput = document.getElementById('new-item-desc');
+        const newItemUnitInput = document.getElementById('new-item-unit');
+        const showUpdateSystemModalBtn = document.getElementById('show-update-system-modal-btn');
+        const updateSystemModal = document.getElementById('update-system-modal');
+        const cancelUpdateSystemBtn = document.getElementById('cancel-update-system-btn');
+        const confirmUpdateSystemBtn = document.getElementById('confirm-update-system-btn');
+        const permanentItemCodeInput = document.getElementById('permanent-item-code');
+        const permanentItemDescInput = document.getElementById('permanent-item-desc');
+        const permanentItemUnitInput = document.getElementById('permanent-item-unit');
+        const sessionsPanel = document.getElementById('sessions-panel');
+        const toggleSessionsPanelBtn = document.getElementById('toggle-sessions-panel-btn');
+        const closeSessionsPanelBtn = document.getElementById('close-sessions-panel-btn');
+        const saveSessionBtn = document.getElementById('save-session-btn');
+        const sessionsList = document.getElementById('sessions-list');
+        const showManageItemsModalBtn = document.getElementById('show-manage-items-modal-btn');
+        const manageItemsModal = document.getElementById('manage-items-modal');
+        const closeManageModalBtn = document.getElementById('close-manage-modal-btn');
+        const manageableItemsList = document.getElementById('manageable-items-list');
+        const manageItemsSearchInput = document.getElementById('manage-items-search-input');
+        const editItemSection = document.getElementById('edit-item-section');
+        const editItemOriginalCode = document.getElementById('edit-item-original-code');
+        const editItemCode = document.getElementById('edit-item-code');
+        const editItemDesc = document.getElementById('edit-item-desc');
+        const editItemUnit = document.getElementById('edit-item-unit');
+        const cancelEditBtn = document.getElementById('cancel-edit-btn');
+        const saveEditBtn = document.getElementById('save-edit-btn');
+        const syncMenuBtn = document.getElementById('sync-menu-btn');
+        const syncMenu = document.getElementById('sync-menu');
+        const exportSystemDataBtn = document.getElementById('export-system-data-btn');
+        const importSystemDataBtn = document.getElementById('import-system-data-btn');
+        const resetSystemDataBtn = document.getElementById('reset-system-data-btn');
+        const importFileInput = document.getElementById('import-file-input');
+        const animationOverlay = document.getElementById('animation-overlay');
+        const showBulkAddModalBtn = document.getElementById('show-bulk-add-modal-btn');
+        const bulkAddModal = document.getElementById('bulk-add-modal');
+        const cancelBulkAddBtn = document.getElementById('cancel-bulk-add-btn');
+        const confirmBulkAddBtn = document.getElementById('confirm-bulk-add-btn');
+        const bulkAddTextarea = document.getElementById('bulk-add-textarea');
+        const balanceManagementPage = document.getElementById('balance-management-page');
+        const closeBalancePageBtn = document.getElementById('close-balance-page-btn');
+        const balanceSearchInput = document.getElementById('balance-search-input');
+        const balanceItemsList = document.getElementById('balance-items-list');
+        const saveBalanceChangesBtn = document.getElementById('save-balance-changes-btn');
+        const clearAllBalancesBtn = document.getElementById('clear-all-balances-btn');
+        const balanceSaveStatus = document.getElementById('balance-save-status');
+        const printMenuBtn = document.getElementById('print-menu-btn');
+        const printMenu = document.getElementById('print-menu');
+        const showBulkBalanceModalBtn = document.getElementById('show-bulk-balance-modal-btn');
+        const bulkBalanceModal = document.getElementById('bulk-balance-modal');
+        const cancelBulkBalanceBtn = document.getElementById('cancel-bulk-balance-btn');
+        const confirmBulkBalanceBtn = document.getElementById('confirm-bulk-balance-btn');
+        const bulkBalanceTextarea = document.getElementById('bulk-balance-textarea');
+        const finalLogoPlaceholder = document.getElementById('final-logo-placeholder');
+        const aboutModal = document.getElementById('about-modal');
+        const closeAboutModalBtn = document.getElementById('close-about-modal-btn');
+        const importSessionsBtn = document.getElementById('import-sessions-btn');
+        const exportSessionsBtn = document.getElementById('export-sessions-btn');
+        const importSessionsFileInput = document.getElementById('import-sessions-file-input');
+        const showCloudSyncModalBtn = document.getElementById('show-cloud-sync-modal-btn');
+        const cloudSyncModal = document.getElementById('cloud-sync-modal');
+        const cancelSyncModalBtn = document.getElementById('cancel-sync-modal-btn');
+        const uploadToCloudBtn = document.getElementById('upload-to-cloud-btn');
+        const downloadFromCloudBtn = document.getElementById('download-from-cloud-btn');
+        const lastSyncTimeEl = document.getElementById('last-sync-time');
+        const syncStatusMessageEl = document.getElementById('sync-status-message');
+        const notificationSound = document.getElementById('notification-sound');
+        const callSound = document.getElementById('call-sound');
+        const unreadIndicator = document.getElementById('unread-indicator');
+
+        // Messaging Modal Elements
+        const messagingBtn = document.getElementById('messaging-btn');
+        const messagingModal = document.getElementById('messaging-modal');
+        const closeMessagingModalBtn = document.getElementById('close-messaging-modal-btn');
+        const messagingUsers = document.getElementById('messaging-users');
+        const chatHeader = document.getElementById('chat-header');
+        const chatHeaderName = document.getElementById('chat-header-name');
+        const messagingChatWindow = document.getElementById('messaging-chat-window');
+        const messageInput = document.getElementById('message-input');
+        const attachBtn = document.getElementById('attach-btn');
+        const attachmentMenu = document.getElementById('attachment-menu');
+        const sendSessionBtn = document.getElementById('send-session-btn');
+        const sendFileBtn = document.getElementById('send-file-btn');
+        const sendMessageBtn = document.getElementById('send-message-btn');
+        const attachmentFileInput = document.getElementById('attachment-file-input');
+        const recordVoiceBtn = document.getElementById('record-voice-btn');
+        const callBtn = document.getElementById('call-btn');
+        const callStatusEl = document.getElementById('call-status');
+        const incomingCallModal = document.getElementById('incoming-call-modal');
+        const callerNameEl = document.getElementById('caller-name');
+        const acceptCallBtn = document.getElementById('accept-call-btn');
+        const rejectCallBtn = document.getElementById('reject-call-btn');
+
+
+        // --- State ---
+        let selectedItems = [];
+        let unsavedBalanceChanges = {};
+        let recentlyEditedCodes = [];
+        let activeChatUser = null;
+        let unsubscribeChatListener = null; 
+        let unsubscribeCallListener = null;
+        let backgroundSyncInterval = null;
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+        let peerConnection;
+        let localStream;
+        let remoteStream;
+        let isAnalogClock = false;
+
+        // --- Functions ---
+        function checkSecurityCode() {
+            const enteredCode = prompt("يرجى إدخال رمز الأمان للمتابعة:");
+            if (enteredCode === null) { return false; }
+            if (enteredCode !== SYSTEM_SECURITY_CODE) { alert("رمز الأمان غير صحيح. تم إلغاء العملية."); return false; }
+            return true;
+        }
+
+        function updateSaveStatus(show) {
+            balanceSaveStatus.style.opacity = show ? '1' : '0';
+        }
+
+        function saveCurrentWork() { localStorage.setItem(getStorageKey('currentWorkSession'), JSON.stringify(selectedItems)); }
+        function loadCurrentWork() {
+            const savedWork = localStorage.getItem(getStorageKey('currentWorkSession'));
+            if (savedWork) {
+                try { selectedItems = JSON.parse(savedWork); renderSelectedItems(); } catch(e) { console.error("Could not parse saved work:", e); localStorage.removeItem(getStorageKey('currentWorkSession')); }
+            }
+        }
+        function renderSavedSessions() {
+            const sessions = JSON.parse(localStorage.getItem(getStorageKey('medicalAppSessions')) || '[]');
+            sessionsList.innerHTML = '';
+            if (sessions.length === 0) { sessionsList.innerHTML = '<p class="text-center text-gray-400 p-4">لا توجد جلسات محفوظة.</p>'; return; }
+            sessions.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            sessions.forEach(session => {
+                const sessionDate = new Date(session.timestamp);
+                const formattedDate = sessionDate.toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+                const sessionElement = document.createElement('div');
+                sessionElement.className = 'bg-gray-700 p-3 rounded-lg flex justify-between items-center';
+                sessionElement.innerHTML = `<div><p class="font-bold">${formattedDate}</p><p class="text-sm text-gray-300">عدد المواد: ${session.items.length}</p></div><div class="flex gap-2"><button class="load-session-btn bg-green-500 hover:bg-green-600 text-white text-xs font-bold py-1 px-2 rounded" data-timestamp="${session.timestamp}">تحميل</button><button class="delete-session-btn bg-red-500 hover:bg-red-600 text-white text-xs font-bold py-1 px-2 rounded" data-timestamp="${session.timestamp}">حذف</button></div>`;
+                sessionsList.appendChild(sessionElement);
+            });
+        }
+        function saveSessionToHistory() {
+            if (selectedItems.length === 0) { alert('لا يمكن حفظ جلسة فارغة.'); return; }
+            const sessions = JSON.parse(localStorage.getItem(getStorageKey('medicalAppSessions')) || '[]');
+            sessions.push({ timestamp: new Date().toISOString(), items: selectedItems });
+            localStorage.setItem(getStorageKey('medicalAppSessions'), JSON.stringify(sessions));
+            renderSavedSessions();
+            alert('تم حفظ الجلسة بنجاح.');
+        }
+        function loadSessionFromHistory(timestamp) {
+            const sessions = JSON.parse(localStorage.getItem(getStorageKey('medicalAppSessions')) || '[]');
+            const sessionToLoad = sessions.find(s => s.timestamp === timestamp);
+            if (sessionToLoad) { selectedItems = sessionToLoad.items; renderSelectedItems(); saveCurrentWork(); sessionsPanel.classList.remove('open'); }
+        }
+        function deleteSessionFromHistory(timestamp) {
+            if (confirm('هل أنت متأكد من حذف هذه الجلسة؟')) {
+                let sessions = JSON.parse(localStorage.getItem(getStorageKey('medicalAppSessions')) || '[]');
+                sessions = sessions.filter(s => s.timestamp !== timestamp);
+                localStorage.setItem(getStorageKey('medicalAppSessions'), JSON.stringify(sessions));
+                renderSavedSessions();
+            }
+        }
+
+        function exportSessions() {
+            const sessionsStr = localStorage.getItem(getStorageKey('medicalAppSessions'));
+            if (!sessionsStr || sessionsStr === '[]') {
+                alert('لا توجد جلسات محفوظة لتصديرها.');
+                return;
+            }
+            const blob = new Blob([sessionsStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `msl_sessions_backup_${currentUser}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importSessions(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                if (confirm('سيتم إضافة الجلسات من الملف إلى قائمة جلساتك الحالية. هل تريد المتابعة؟')) {
+                    try {
+                        const importedSessions = JSON.parse(e.target.result);
+                        if (Array.isArray(importedSessions) && (importedSessions.length === 0 || (importedSessions[0].timestamp && importedSessions[0].items))) {
+                            const existingSessions = JSON.parse(localStorage.getItem(getStorageKey('medicalAppSessions')) || '[]');
+                            const sessionMap = new Map();
+                            existingSessions.forEach(session => sessionMap.set(session.timestamp, session));
+                            importedSessions.forEach(session => sessionMap.set(session.timestamp, session));
+                            const mergedSessions = Array.from(sessionMap.values());
+                            localStorage.setItem(getStorageKey('medicalAppSessions'), JSON.stringify(mergedSessions));
+                            renderSavedSessions();
+                            alert(`تم استيراد ودمج ${importedSessions.length} جلسة بنجاح.`);
+                        } else {
+                            alert('ملف غير صالح. يجب أن يحتوي الملف على مصفوفة من الجلسات.');
+                        }
+                    } catch (error) {
+                        alert('خطأ في قراءة الملف. يرجى التأكد من أنه ملف JSON صالح.');
+                    }
+                }
+            };
+            reader.readAsText(file);
+            importSessionsFileInput.value = '';
+        }
+
+        function tafqit(number) { const DIGITS=[["","واحد","اثنان","ثلاثة","أربعة","خمسة","ستة","سبعة","ثمانية","تسعة"],["","واحدة","اثنتان","ثلاث","أربع","خمس","ست","سبع","ثمان","تسع"]],TENS=["","عشرة","عشرون","ثلاثون","أربعون","خمسون","ستون","سبعون","ثمانون","تسعون"],HUNDREDS=["","مائة","مئتان","ثلاثمائة","أربعمائة","خمسمائة","ستمائة","سبعمائة","ثمانمائة","تسعمائة"],THOUSANDS=["","ألف","ألفان","آلاف"],MILLIONS=["","مليون","مليونان","ملايين"],BILLIONS=["","مليار","ملياران","مليارات"]; function convert(num){if(num==0)return"صفر";let str="";let log=Math.floor(Math.log10(num)/3);for(let i=log;i>=0;i--){let v=Math.floor(num/Math.pow(1000,i));if(v==0)continue;num%=Math.pow(1000,i);if(str.length>0)str+=" و ";str+=convert_block(v,i);}return str;} function convert_block(num,level){let str="";let v=Math.floor(num/100);if(v>0)str+=HUNDREDS[v];v=num%100;if(v>0){if(str.length>0)str+=" و ";if(v<10)str+=DIGITS[level>2?1:0][v];else if(v<20)str+=(v==10?TENS[1]:(DIGITS[1][v%10]+" "+TENS[1]));else str+=(DIGITS[0][v%10])+(v%10>0?" و ":"")+TENS[Math.floor(v/10)];}if(level>0&&num>0){let s;if(level==1)s=THOUSANDS;else if(level==2)s=MILLIONS;else if(level==3)s=BILLIONS;if(num==1)str=s[1];else if(num==2)str=s[2];else if(num>2&&num<11)str+=" "+s[3];else str+=" "+s[1];}return str;} return convert(number); }
+        function escapeHtml(unsafe) { return String(unsafe).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;"); }
+        function performSearch() {
+            const query = searchInput.value.toLowerCase().trim();
+            resultsContainer.innerHTML = '';
+            if (query.length === 0) return;
+
+            const fullDescription = item => (item.description + ' ' + (item.unit || '')).toLowerCase();
+            const filteredData = data.filter(item => fullDescription(item).includes(query) || (item.code && item.code.toLowerCase().includes(query)));
+
+            if (filteredData.length > 0) {
+                filteredData.forEach(item => {
+                    const resultElement = document.createElement('div');
+                    resultElement.className = 'p-4 border-b cursor-pointer hover:bg-blue-50 transition-colors';
+                    resultElement.innerHTML = `
+                        <div class="font-bold text-gray-700" style="direction: ltr; text-align: left;">${escapeHtml(item.code)}</div>
+                        <div class="text-sm text-gray-600">${escapeHtml(item.description)} <span class="text-blue-600 font-semibold">(${escapeHtml(item.unit || 'N/A')})</span></div>
+                    `;
+                    resultElement.addEventListener('click', () => addItem(item));
+                    resultsContainer.appendChild(resultElement);
+                });
+            } else {
+                resultsContainer.innerHTML = '<div class="p-4 text-center text-gray-500">لا توجد نتائج مطابقة</div>';
+            }
+        }
+        function addItem(itemToAdd) {
+            if (itemToAdd.code && selectedItems.some(item => item.code === itemToAdd.code)) {
+                alert('هذه المادة مضافة بالفعل!');
+                return;
+            }
+            const newItem = {
+                ...itemToAdd,
+                need: '',
+                balance: itemToAdd.balance || '', // Use system balance as default
+                consumption: '',
+                unitPrice: '',
+                originalIndex: selectedItems.length
+            };
+            selectedItems.push(newItem);
+            renderSelectedItems();
+            saveCurrentWork();
+            searchInput.value = '';
+            resultsContainer.innerHTML = '';
+            isSortedAlphabetically = false;
+            sortBtn.innerHTML = 'ترتيب أبجدي';
+            sortBtn.classList.add('bg-yellow-500', 'hover:bg-yellow-600');
+            sortBtn.classList.remove('bg-cyan-600', 'hover:bg-cyan-700');
+        }
+        function removeItem(index) {
+            selectedItems.splice(index, 1);
+            renderSelectedItems();
+            saveCurrentWork();
+            isSortedAlphabetically = false;
+            sortBtn.innerHTML = 'ترتيب أبجدي';
+            sortBtn.classList.add('bg-yellow-500', 'hover:bg-yellow-600');
+            sortBtn.classList.remove('bg-cyan-600', 'hover:bg-cyan-700');
+        }
+
+        function moveItemUp(index) {
+            if (index > 0) {
+                [selectedItems[index], selectedItems[index - 1]] = [selectedItems[index - 1], selectedItems[index]];
+                renderSelectedItems();
+                saveCurrentWork();
+            }
+        }
+
+        function moveItemDown(index) {
+            if (index < selectedItems.length - 1) {
+                [selectedItems[index], selectedItems[index + 1]] = [selectedItems[index + 1], selectedItems[index]];
+                renderSelectedItems();
+                saveCurrentWork();
+            }
+        }
+
+        function renderSelectedItems() {
+            selectedItemsList.innerHTML = '';
+            if (selectedItems.length === 0) {
+                selectedItemsList.innerHTML = '<p class="placeholder text-center text-gray-500 py-8">القائمة فارغة. ابحث عن مادة لإضافتها.</p>';
+            }
+            selectedItems.forEach((item, index) => {
+                const upArrowHidden = index === 0 ? 'invisible' : '';
+                const downArrowHidden = index === selectedItems.length - 1 ? 'invisible' : '';
+                const selectedElement = document.createElement('div');
+                selectedElement.className = 'selected-item bg-white p-4 rounded-lg border flex flex-col gap-4';
+                const codeDisplay = item.code ? `<p class="font-bold text-gray-800" style="direction: ltr; text-align: left;">${escapeHtml(item.code)}</p>` : `<p class="font-bold text-gray-400" style="direction: ltr; text-align: left;">(بدون رمز)</p>`;
+                selectedElement.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div class="flex-1 flex items-start gap-3">
+                            <div class="flex-shrink-0 flex flex-col items-center justify-center gap-1">
+                                <button class="move-up-btn w-6 h-6 flex items-center justify-center border rounded bg-gray-100 hover:bg-gray-200 ${upArrowHidden}" data-index="${index}">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" /></svg>
+                                </button>
+                                <span class="flex-shrink-0 bg-blue-100 text-blue-800 text-sm font-bold w-8 h-8 flex items-center justify-center rounded-full">${index + 1}</span>
+                                <button class="move-down-btn w-6 h-6 flex items-center justify-center border rounded bg-gray-100 hover:bg-gray-200 ${downArrowHidden}" data-index="${index}">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                </button>
+                            </div>
+                            <div class="flex-1">
+                                ${codeDisplay}
+                                <p class="text-sm text-gray-600">${escapeHtml(item.description)}</p>
+                                <p class="text-xs text-blue-600 font-mono bg-blue-100 px-2 py-1 rounded-md inline-block mt-1">
+                                    الوحدة: ${escapeHtml(item.unit || 'N/A')}
+                                </p>
+                            </div>
+                        </div>
+                        <button class="delete-btn text-red-500 hover:text-red-700 transition-colors" data-index="${index}" title="حذف المادة">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t">
+                        <input type="number" placeholder="الاحتياج" class="item-input w-full p-2 border rounded" data-index="${index}" data-field="need" value="${escapeHtml(item.need || '')}">
+                        <input type="number" placeholder="سعر المفرد" class="item-input w-full p-2 border rounded" data-index="${index}" data-field="unitPrice" value="${escapeHtml(item.unitPrice || '')}">
+                        <input type="number" placeholder="الرصيد" class="item-input w-full p-2 border rounded" data-index="${index}" data-field="balance" value="${escapeHtml(item.balance || '')}">
+                        <input type="number" placeholder="الصرف الشهري" class="item-input w-full p-2 border rounded" data-index="${index}" data-field="consumption" value="${escapeHtml(item.consumption || '')}">
+                    </div>`;
+                selectedItemsList.appendChild(selectedElement);
+            });
+        }
+
+        function handleListActions(event) {
+            const button = event.target.closest('button');
+            if (!button) return;
+
+            const index = parseInt(button.dataset.index, 10);
+
+            if (button.classList.contains('delete-btn')) { removeItem(index); }
+            else if (button.classList.contains('move-up-btn')) { moveItemUp(index); }
+            else if (button.classList.contains('move-down-btn')) { moveItemDown(index); }
+        }
+
+        function handleInputChange(event) { const target=event.target;if(target.classList.contains('item-input')){const index=parseInt(target.dataset.index,10);const field=target.dataset.field;if(selectedItems[index]){selectedItems[index][field]=target.value;saveCurrentWork();}}}
+        function clearAll() { if(confirm('هل أنت متأكد أنك تريد مسح كل المواد المختارة؟')){selectedItems=[];renderSelectedItems();saveCurrentWork();}}
+
+        function exportAsDoc() {
+            if (selectedItems.length === 0) return alert('القائمة فارغة!');
+            const blob = new Blob(['\ufeff', getNeedsListHtml(false)], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'قائمة_المواد.doc';
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportAsPurchaseListDoc() {
+            if(selectedItems.length===0)return alert('القائمة فارغة!');
+            const blob=new Blob(['\ufeff',getPurchaseListHtml()],{type:'application/msword'});
+            const url=URL.createObjectURL(blob);
+            const link=document.createElement('a');
+            link.href=url;
+            link.download='قائمة_شراء.doc';
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportAsOfficialPurchaseRequest() {
+            if(selectedItems.length===0)return alert('القائمة فارغة!');
+            const blob=new Blob(['\ufeff',getOfficialPurchaseRequestHtml(false)],{type:'application/msword'});
+            const url=URL.createObjectURL(blob);
+            const link=document.createElement('a');
+            link.href=url;
+            link.download='طلب_شراء_رسمي.doc';
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportAsExcel() {
+            if (selectedItems.length === 0) return alert('القائمة فارغة!');
+            const headers = ['تسلسل', 'رمز المادة', 'اسم المادة', 'وحدة القياس', 'الاحتياج', 'الرصيد', 'الصرف الشهري', 'سعر المفرد', 'المجموع'];
+            const dataToExport = selectedItems.map((item, index) => {
+                const need = parseFloat(item.need) || 0;
+                const unitPrice = parseFloat(item.unitPrice) || 0;
+                const total = need * unitPrice;
+                return [ index + 1, item.code || '-', item.description, item.unit || '', item.need || '', item.balance || '', item.consumption || '', item.unitPrice || '', total > 0 ? total : '' ];
+            });
+            const worksheetData = [headers, ...dataToExport];
+            const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+            const colWidths = headers.map((_, i) => ({ wch: worksheetData.reduce((w, r) => Math.max(w, String(r[i] || "").length), 10) }));
+            worksheet['!cols'] = colWidths;
+            const range = XLSX.utils.decode_range(worksheet['!ref']);
+            for (let r = range.s.r; r <= range.e.r; ++r) {
+                for (let c = range.s.c; c <= range.e.c; ++c) {
+                    const cell_address = XLSX.utils.encode_cell({ r: r, c: c });
+                    if (!worksheet[cell_address]) continue;
+                    worksheet[cell_address].s = { alignment: { horizontal: "center", vertical: "center", wrapText: true }};
+                }
+            }
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "قائمة المواد");
+            XLSX.writeFile(workbook, "قائمة_الاحتياج.xlsx");
+        }
+
+        function exportBalancesAsDoc() {
+            const htmlContent = getBalancesReportHtml();
+            if (!htmlContent) return;
+            const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'تقرير_الأرصدة.doc';
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportBalancesAsExcel() {
+            const itemsWithBalance = data.filter(item => item.balance && parseFloat(item.balance) > 0);
+            if (itemsWithBalance.length === 0) {
+                alert('لا توجد مواد لها رصيد لتصديرها.');
+                return;
+            }
+            const headers = ['تسلسل', 'رمز المادة', 'اسم المادة', 'الرصيد'];
+            const dataToExport = itemsWithBalance.map((item, index) => {
+                return [ index + 1, item.code || '-', item.description, item.balance ];
+            });
+            const worksheetData = [headers, ...dataToExport];
+            const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+            const colWidths = headers.map((_, i) => ({ wch: worksheetData.reduce((w, r) => Math.max(w, String(r[i] || "").length), 15) }));
+            worksheet['!cols'] = colWidths;
+            const range = XLSX.utils.decode_range(worksheet['!ref']);
+            for (let r = range.s.r; r <= range.e.r; ++r) {
+                for (let c = range.s.c; c <= range.e.c; ++c) {
+                    const cell_address = XLSX.utils.encode_cell({ r: r, c: c });
+                    if (!worksheet[cell_address]) continue;
+                    worksheet[cell_address].s = { alignment: { horizontal: "center", vertical: "center", wrapText: true }};
+                }
+            }
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "أرصدة المواد");
+            XLSX.writeFile(workbook, "تقرير_الأرصدة.xlsx");
+        }
+
+        function exportSystemData() {
+            if (!checkSecurityCode()) return;
+            const exportAnimation = document.getElementById('export-animation-content');
+            document.querySelectorAll('.animation-content').forEach(el => el.style.display = 'none');
+            exportAnimation.style.display = 'flex';
+            animationOverlay.style.display = 'flex';
+
+            setTimeout(() => {
+                const dataToExport = { fullItemList: data };
+                const dataStr = JSON.stringify(dataToExport, null, 2);
+                const blob = new Blob([dataStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'full_item_list.json';
+                link.click();
+                URL.revokeObjectURL(url);
+                animationOverlay.style.display = 'none';
+            }, 2000);
+        }
+
+        function importSystemData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const importAnimation = document.getElementById('import-animation-content');
+                document.querySelectorAll('.animation-content').forEach(el => el.style.display = 'none');
+                importAnimation.style.display = 'flex';
+                animationOverlay.style.display = 'flex';
+
+                setTimeout(() => {
+                    try {
+                        const importedData = JSON.parse(e.target.result);
+                        if (importedData.fullItemList && Array.isArray(importedData.fullItemList)) {
+                            if (confirm('هل أنت متأكد؟ سيتم استبدال قاعدة البيانات الحالية بالكامل بالبيانات الموجودة في الملف.')) {
+                                localStorage.setItem(getStorageKey('importedFullData'), JSON.stringify(importedData.fullItemList));
+                                localStorage.removeItem(getStorageKey('permanentCustomItems'));
+                                localStorage.removeItem(getStorageKey('editedBaseItems'));
+                                localStorage.removeItem(getStorageKey('deletedBaseItems'));
+                                localStorage.removeItem(getStorageKey('systemItemBalances')); // Clear old balances on full import
+                                alert('تم استيراد البيانات بنجاح! سيتم تحديث الصفحة.');
+                                location.reload();
+                            } else {
+                                animationOverlay.style.display = 'none';
+                            }
+                        } else {
+                            alert('ملف غير صالح. يجب أن يحتوي الملف على "fullItemList".');
+                            animationOverlay.style.display = 'none';
+                        }
+                    } catch (error) {
+                        alert('خطأ في قراءة الملف. يرجى التأكد من أنه ملف JSON صالح.');
+                        animationOverlay.style.display = 'none';
+                    }
+                }, 2000);
+            };
+            reader.readAsText(file);
+            importFileInput.value = '';
+        }
+
+        function resetSystemData() {
+            if (!checkSecurityCode()) return;
+
+            const resetAnimation = document.getElementById('reset-animation-content');
+            document.querySelectorAll('.animation-content').forEach(el => el.style.display = 'none');
+            resetAnimation.style.display = 'flex';
+            animationOverlay.style.display = 'flex';
+
+            setTimeout(() => {
+                if (confirm('هل أنت متأكد من أنك تريد حذف جميع التعديلات والبيانات المستوردة والعودة إلى القائمة الافتراضية للبرنامج؟')) {
+                    localStorage.removeItem(getStorageKey('importedFullData'));
+                    localStorage.removeItem(getStorageKey('permanentCustomItems'));
+                    localStorage.removeItem(getStorageKey('editedBaseItems'));
+                    localStorage.removeItem(getStorageKey('deletedBaseItems'));
+                    localStorage.removeItem(getStorageKey('systemItemBalances')); // Also clear balances on reset
+                    alert('تمت استعادة البيانات الافتراضية. سيتم تحديث الصفحة.');
+                    location.reload();
+                } else {
+                    animationOverlay.style.display = 'none';
+                }
+            }, 2000);
+        }
+
+        function populateManageableItemsList(filter = '') {
+            document.getElementById('system-item-count').textContent = `المجموع: ${data.length}`;
+            manageableItemsList.innerHTML = '';
+            editItemSection.style.display = 'none';
+            const lowerCaseFilter = filter.toLowerCase().trim();
+
+            const fullDescription = item => (item.description + ' ' + (item.unit || '')).toLowerCase();
+            const itemsToDisplay = data.filter(item => fullDescription(item).includes(lowerCaseFilter) || (item.code && item.code.toLowerCase().includes(lowerCaseFilter)));
+
+            if (itemsToDisplay.length === 0) {
+                manageableItemsList.innerHTML = '<p class="text-center text-gray-500">لا توجد مواد مطابقة للبحث.</p>';
+                return;
+            }
+            itemsToDisplay.forEach(item => {
+                const itemElement = document.createElement('div');
+                itemElement.className = 'flex justify-between items-center p-2 border rounded-md hover:bg-gray-50';
+                itemElement.innerHTML = `<div class="flex-1"><p class="font-bold text-sm" style="direction: ltr; text-align: left;">${escapeHtml(item.code)}</p><p class="text-xs text-gray-600">${escapeHtml(item.description)} <span class="text-blue-500">(${escapeHtml(item.unit || 'N/A')})</span></p></div><div class="flex gap-2"><button class="edit-item-btn bg-yellow-500 text-white text-xs font-bold py-1 px-2 rounded hover:bg-yellow-600" data-code="${escapeHtml(item.code)}">تعديل</button><button class="delete-item-btn bg-red-500 text-white text-xs font-bold py-1 px-2 rounded hover:bg-red-600" data-code="${escapeHtml(item.code)}" data-desc="${escapeHtml(item.description)}" data-unit="${escapeHtml(item.unit || '')}">حذف</button></div>`;
+                manageableItemsList.appendChild(itemElement);
+            });
+        }
+
+        function handleBulkAdd() {
+            const text = bulkAddTextarea.value.trim();
+            if (!text) return;
+
+            const lines = text.split('\n');
+            const newItems = [];
+            const skippedCodes = [];
+            const customItems = JSON.parse(localStorage.getItem(getStorageKey('permanentCustomItems')) || '[]');
+            const existingCodes = new Set(data.map(i => i.code));
+
+            lines.forEach(line => {
+                const parts = line.split('\t');
+                if (parts.length >= 2) { // At least code and description
+                    const code = parts[0].trim();
+                    const description = parts[1].trim();
+                    const unit = (parts[2] || '').trim();
+
+                    if (code && description && !existingCodes.has(code)) {
+                        newItems.push({ code, description, unit });
+                        existingCodes.add(code); // Add to set to prevent duplicates within the same batch
+                    } else {
+                        skippedCodes.push(code || 'N/A');
+                    }
+                }
+            });
+
+            if (newItems.length > 0) {
+                const updatedCustomItems = customItems.concat(newItems);
+                localStorage.setItem(getStorageKey('permanentCustomItems'), JSON.stringify(updatedCustomItems));
+                localStorage.removeItem(getStorageKey('importedFullData')); // Invalidate full import
+                initializeData(); // Reload data
+                bulkAddTextarea.value = ''; // Clear textarea
+                alert(`تمت إضافة ${newItems.length} مادة بنجاح.`);
+                bulkAddModal.style.display = 'none';
+            }
+            if (skippedCodes.length > 0) {
+                alert(`تم تخطي ${skippedCodes.length} مادة بسبب رمز مكرر أو بيانات غير مكتملة.`);
+            }
+        }
+
+        function handleBulkBalanceAdd() {
+            const text = bulkBalanceTextarea.value.trim();
+            if (!text) return;
+
+            const lines = text.split('\n');
+            const savedBalances = JSON.parse(localStorage.getItem(getStorageKey('systemItemBalances')) || '{}');
+            const allItemCodes = new Set(data.map(i => i.code));
+            let updatedCount = 0;
+            let skippedCount = 0;
+
+            lines.forEach(line => {
+                const parts = line.split('\t');
+                if (parts.length === 2) {
+                    const code = parts[0].trim();
+                    const balance = parts[1].trim();
+
+                    if (code && !isNaN(parseFloat(balance)) && isFinite(balance) && allItemCodes.has(code)) {
+                        savedBalances[code] = balance;
+                        updatedCount++;
+                    } else {
+                        skippedCount++;
+                    }
+                } else {
+                    if (line) skippedCount++;
+                }
+            });
+
+            if (updatedCount > 0) {
+                localStorage.setItem(getStorageKey('systemItemBalances'), JSON.stringify(savedBalances));
+                initializeData();
+            }
+
+            alert(`تم تحديث رصيد ${updatedCount} مواد بنجاح.\nتم تخطي ${skippedCount} أسطر بسبب بيانات غير صالحة أو رمز مادة غير موجود.`);
+            bulkBalanceTextarea.value = '';
+            bulkBalanceModal.style.display = 'none';
+        }
+
+        function renderBalanceItems(filter = '') {
+            balanceItemsList.innerHTML = '';
+            const lowerCaseFilter = filter.toLowerCase().trim();
+
+            const fullDescription = item => (item.description + ' ' + (item.unit || '')).toLowerCase();
+            let itemsToDisplay = data.filter(item => !lowerCaseFilter || fullDescription(item).includes(lowerCaseFilter) || (item.code && item.code.toLowerCase().includes(lowerCaseFilter)));
+
+            itemsToDisplay.sort((a, b) => {
+                const indexA = recentlyEditedCodes.indexOf(a.code);
+                const indexB = recentlyEditedCodes.indexOf(b.code);
+                if (indexA === -1 && indexB === -1) return 0;
+                if (indexA !== -1 && indexB === -1) return -1;
+                if (indexA === -1 && indexB !== -1) return 1;
+                return indexA - indexB;
+            });
+
+            if (itemsToDisplay.length === 0) {
+                balanceItemsList.innerHTML = '<p class="text-center text-gray-500">لا توجد مواد مطابقة للبحث.</p>';
+                return;
+            }
+
+            itemsToDisplay.forEach(item => {
+                const itemElement = document.createElement('div');
+                itemElement.className = 'flex flex-col sm:grid sm:grid-cols-12 gap-2 sm:gap-3 items-center p-3 border rounded-lg bg-white shadow-sm';
+                const currentBalance = unsavedBalanceChanges[item.code] !== undefined ? unsavedBalanceChanges[item.code] : (item.balance || '');
+                itemElement.innerHTML = `
+                    <div class="w-full sm:col-span-3 font-mono text-sm text-gray-700 self-center" style="direction: ltr; text-align: left;">${escapeHtml(item.code || 'N/A')}</div>
+                    <div class="w-full sm:col-span-6 text-sm text-gray-800 self-center">${escapeHtml(item.description)}</div>
+                    <div class="w-full sm:col-span-3">
+                        <input type="number" placeholder="الرصيد" class="balance-input w-full p-2 border rounded-md text-center" data-code="${escapeHtml(item.code)}" value="${escapeHtml(currentBalance)}" style="direction: ltr;">
+                    </div>
+                `;
+                balanceItemsList.appendChild(itemElement);
+            });
+        }
+
+        function handleBalanceInput(event) {
+            const input = event.target;
+            const code = input.dataset.code;
+            unsavedBalanceChanges[code] = input.value;
+            updateSaveStatus(true);
+        }
+
+        function handleBalanceChangeAndReorder(event) {
+            const input = event.target;
+            const code = input.dataset.code;
+
+            const index = recentlyEditedCodes.indexOf(code);
+            if (index > -1) { recentlyEditedCodes.splice(index, 1); }
+            recentlyEditedCodes.unshift(code);
+
+            renderBalanceItems(balanceSearchInput.value);
+        }
+
+        function saveBalanceChanges() {
+            if (Object.keys(unsavedBalanceChanges).length === 0) {
+                alert('لا توجد تغييرات لحفظها.');
+                return;
+            }
+
+            const savedBalances = JSON.parse(localStorage.getItem(getStorageKey('systemItemBalances')) || '{}');
+
+            for (const code in unsavedBalanceChanges) {
+                const itemInData = data.find(item => item.code === code);
+                if (itemInData) { itemInData.balance = unsavedBalanceChanges[code]; }
+                savedBalances[code] = unsavedBalanceChanges[code];
+            }
+
+            localStorage.setItem(getStorageKey('systemItemBalances'), JSON.stringify(savedBalances));
+
+            unsavedBalanceChanges = {};
+            updateSaveStatus(false);
+            alert('تم حفظ جميع التعديلات بنجاح.');
+        }
+
+        function clearAllBalances() {
+            if (!checkSecurityCode()) return;
+            if (confirm('تحذير: هل أنت متأكد من أنك تريد حذف جميع الأرصدة المدخلة؟ لا يمكن التراجع عن هذا الإجراء.')) {
+                localStorage.removeItem(getStorageKey('systemItemBalances'));
+                data.forEach(item => { item.balance = ''; });
+                unsavedBalanceChanges = {};
+                recentlyEditedCodes = [];
+                updateSaveStatus(false);
+                renderBalanceItems();
+                alert('تم مسح جميع الأرصدة بنجاح.');
+            }
+        }
+
+        function printContent(htmlContent, title) {
+            if (!htmlContent) return;
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(htmlContent);
+            printWindow.document.title = title;
+            printWindow.document.close();
+            printWindow.focus();
+            setTimeout(() => {
+                 printWindow.print();
+                 printWindow.close();
+            }, 250);
+        }
+
+        function getNeedsListHtml(isForPrinting) {
+             const itemsPerPage = 8;
+             const totalPages = Math.ceil(selectedItems.length / itemsPerPage) || 1;
+             const pagesHTML = [];
+             const pageBreak = isForPrinting ? '<div style="page-break-before: always;"></div>' : '<br clear="all" style="mso-special-character:line-break; page-break-before:always">';
+
+             const cellStyle = `border: 1px solid black; padding: 8pt; direction: ltr; text-align: center; vertical-align: middle;`;
+             const headerCellStyle = `${cellStyle} font-weight: bold; background-color: #E0E0E0;`;
+             const tableHeaderHTML = `<tr><td style="${headerCellStyle}">ت</td><td style="${headerCellStyle}">رمز المادة</td><td style="${headerCellStyle}">اسم المادة</td><td style="${headerCellStyle}">وحدة القياس</td><td style="${headerCellStyle}">الاحتياج</td><td style="${headerCellStyle}">الرصيد</td><td style="${headerCellStyle}">الصرف الشهري</td><td style="${headerCellStyle}">سعر المفرد</td><td style="${headerCellStyle}">المجموع</td></tr>`;
+
+             for (let page = 0; page < totalPages; page++) {
+                let tableRowsHTML = '';
+                for (let i = 0; i < itemsPerPage; i++) {
+                    const itemIndex = (page * itemsPerPage) + i;
+                    const item = selectedItems[itemIndex];
+                    if (item) {
+                        const need = parseFloat(item.need) || 0;
+                        const unitPrice = parseFloat(item.unitPrice) || 0;
+                        const total = need * unitPrice;
+                        tableRowsHTML += `<tr><td style="${cellStyle}">${itemIndex + 1}</td><td style="${cellStyle}">${escapeHtml(item.code || '-')}</td><td style="${cellStyle}">${escapeHtml(item.description)}</td><td style="${cellStyle}">${escapeHtml(item.unit || '')}</td><td style="${cellStyle}">${escapeHtml(item.need || '')}</td><td style="${cellStyle}">${escapeHtml(item.balance || '')}</td><td style="${cellStyle}">${escapeHtml(item.consumption || '')}</td><td style="${cellStyle}">${unitPrice > 0 ? unitPrice.toLocaleString() : ''}</td><td style="${cellStyle}">${total > 0 ? total.toLocaleString() : ''}</td></tr>`;
+                    } else {
+                        tableRowsHTML += `<tr><td style="${cellStyle}">&nbsp;</td><td style="${cellStyle}"></td><td style="${cellStyle}"></td><td style="${cellStyle}"></td><td style="${cellStyle}"></td><td style="${cellStyle}"></td><td style="${cellStyle}"></td><td style="${cellStyle}"></td><td style="${cellStyle}"></td></tr>`;
+                    }
+                }
+                pagesHTML.push(`<h1>قائمة احتياج المستلزمات الطبية</h1><br/><table border="1" style="width: 100%; border-collapse: collapse; font-size: 10pt;"><thead>${tableHeaderHTML}</thead><tbody>${tableRowsHTML}</tbody></table>`);
+             }
+
+             const allPagesHTML = pagesHTML.join(pageBreak);
+             const wordStyles = '<html xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">';
+             const printStyles = '<html>';
+             return `${isForPrinting ? printStyles : wordStyles}<head><meta charset="utf-8"><title>قائمة احتياج</title><style>body{font-family: Arial, sans-serif; direction: rtl;} table{width: 100%; border-collapse: collapse; font-size: 10pt;} @page{size: A4; margin: 2cm;} h1{text-align: center;}.page-break { page-break-before: always; }</style></head><body>${allPagesHTML}</body></html>`;
+        }
+
+        function getPurchaseListHtml() {
+            const itemsPerPage = 8;
+            const totalPages = Math.ceil(selectedItems.length / itemsPerPage) || 1;
+            const pagesHTML = [];
+            const pageBreak = '<div style="page-break-before: always;"></div>';
+            const docHeader=`<div style="font-size: 16pt; margin-bottom: 20px; line-height: 1.6; text-align: right;"><strong>السيد مدير مستشفى ام قصر العام المحترم .</strong><br><strong>السيد مدير القسم الفني المحترم .</strong></div><div style="text-align:center; font-weight: bold; font-size: 14pt; margin: 20px 0;">يرجى التفضل بالموافقة على شراء المواد التالية وبالأعداد المبينة ادناه :&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; / القسم : الصيدلة</div>`;
+            const docFooter=`<div class="footer" style="font-size: 12pt; text-align: right; line-height: 1.5; margin-top: auto;"><table style="width:100%; border:none;"><tr><td style="border:none; text-align: left; padding: 5px 0 10px 0;"><strong>مقدم الطلب</strong></td></tr></table><hr style="border: 0; border-top: 1.5px solid #000;"><p style="margin: 10px 0 5px 0;"><strong>مصادقة لجنة تقدير الحاجة :</strong></p><p style="margin-top: 5px; text-align: center; font-weight: bold;">- نؤيد الاحتياج وبالأعداد المذكورة اعلاه -</p><table style="width:100%; border:none; margin-top: 40px; text-align: center;"><tr style="font-weight: bold;"><td style="border:none; padding: 10px 0;">عضو</td><td style="border:none; padding: 10px 0;">عضو</td><td style="border:none; padding: 10px 0;">رئيس اللجنة</td></tr></table><hr style="border: 0; border-top: 1.5px solid #000; margin-top: 10px;"><p style="margin: 10px 0;"><strong>نؤيد توفر الاعتماد المالي ............................ المبلغ رقما وكتابتا ............................</strong></p><table style="width:100%; border:none; margin-top: 15px;"><tr><td style="border:none; text-align: right;"><strong>التاريخ : &nbsp;&nbsp;&nbsp;&nbsp; /&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; /&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</strong></td><td style="border:none; text-align: left;"><strong>الاسم والتوقيع</strong></td></tr></table><hr style="border: 0; border-top: 1.5px solid #000; margin-top: 10px;"><table style="width:100%; border:none; margin-top: 50px; font-weight: bold;"><tr><td style="border:none; text-align: right;">مصادقة المسؤول المباشر</td><td style="border:none; text-align: center;">التدقيق</td><td style="border:none; text-align: left;">موافقة المدير</td></tr></table></div>`;
+
+            for (let page = 0; page < totalPages; page++) {
+                let tableRowsHTML = '', grandTotal = 0;
+                for (let i = 0; i < itemsPerPage; i++) {
+                    const itemIndex = (page * itemsPerPage) + i;
+                    const item = selectedItems[itemIndex];
+                    if (item) {
+                        const need = parseFloat(item.need) || 0;
+                        const unitPrice = parseFloat(item.unitPrice) || 0;
+                        const itemTotal = (need && unitPrice) ? need * unitPrice : 0;
+                        grandTotal += itemTotal;
+                        tableRowsHTML += `<tr><td>${itemIndex + 1}</td><td>${escapeHtml(item.code || '-')}</td><td>${escapeHtml(item.description)}</td><td>${escapeHtml(item.unit || '')}</td><td style="font-weight: bold;">${escapeHtml(item.need || '')}</td><td>${unitPrice > 0 ? unitPrice.toLocaleString() : '&nbsp;'}</td><td>${itemTotal > 0 ? itemTotal.toLocaleString() : '&nbsp;'}</td></tr>`;
+                    } else {
+                         tableRowsHTML += `<tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>`;
+                    }
+                }
+                const grandTotalTextCell = grandTotal > 0 ? `فقط ${tafqit(grandTotal)} دينار عراقي لا غير.` : '&nbsp;';
+                tableRowsHTML += `<tr><td style="font-weight: bold;">المجموع</td><td colspan="5" style="font-weight: bold; font-size: 10pt;">${grandTotalTextCell}</td><td style="font-weight: bold;">${grandTotal > 0 ? grandTotal.toLocaleString() : '&nbsp;'}</td></tr>`;
+                const singlePageHTML = `<div style="display: flex; flex-direction: column; height: 100%;">${docHeader}<table class="MsoTableGrid" style="font-size: 9pt;"><thead><tr><th>ت</th><th>الرمز الوطني</th><th>اسم المادة</th><th>وحدة القياس</th><th>العدد</th><th>سعر المفرد</th><th>المجموع</th></tr></thead><tbody>${tableRowsHTML}</tbody></table><br><br>${docFooter}</div>`;
+                pagesHTML.push(singlePageHTML);
+            }
+
+            const allPagesHTML = pagesHTML.join(pageBreak);
+            return `<html><head><meta charset="utf-8"><title>قائمة شراء</title><style>body{font-family:'Times New Roman',serif;direction:rtl;font-size:14pt;} @page{size: A4; margin: 1.27cm;} .page-break { page-break-before: always; } table{width:100%;border-collapse:collapse;}th,td{border:1px solid black;padding:5px;vertical-align:middle;text-align:center;}th{background-color:#e0e0e0;font-weight:bold;}</style></head><body>${allPagesHTML}</body></html>`;
+        }
+
+        function getOfficialPurchaseRequestHtml(isForPrinting) {
+            const itemsPerPage = 8;
+            const totalPages = Math.ceil(selectedItems.length / itemsPerPage) || 1;
+            const pagesHTML = [];
+            const pageBreak = isForPrinting ? '<div style="page-break-before: always;"></div>' : '<br clear="all" style="mso-special-character:line-break; page-break-before:always">';
+            const docHeader=`<div style="text-align: right; font-size: 14pt; line-height: 1.8;"><strong>السيد مدير مستشفى ام قصر المحترم .</strong><br><strong>السيد مدير القسم الفني المحترم .</strong><br><strong>السيد مدير وحدة الصيدلة المحترم .</strong><br><br><h3 style="text-align: center; margin: 20px 0;">م/ طلب شراء</h3><p style="text-align: right; line-height: 1.6;">يرجى التفضل بالموافقة على شراء المواد المدرجة أدناه وذألك للحاجة الماسة اليها وحسب الطلب المرفق طياً و لعدم توفرها في وحدة المذخر  و قسم الصيدلة. هذا ولكم الامر مع التقدير ....</p></div>`;
+            const docFooter=`<div style="text-align: left; font-size: 14pt; font-weight: bold; padding: 20px; margin-top: auto;">مقدم الطلب</div>`;
+
+            for (let page = 0; page < totalPages; page++) {
+                let tableRowsHTML = '';
+                for (let i = 0; i < itemsPerPage; i++) {
+                    const itemIndex = (page * itemsPerPage) + i;
+                    const item = selectedItems[itemIndex];
+                    if (item) {
+                        tableRowsHTML += `<tr><td>${itemIndex + 1}</td><td>${escapeHtml(item.description)}</td><td>${escapeHtml(item.unit || '')}</td><td style="font-weight: bold;">${escapeHtml(item.need||'')}</td></tr>`;
+                    } else {
+                        tableRowsHTML += `<tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>`;
+                    }
+                }
+                const singlePageHTML=`<div style="display: flex; flex-direction: column; height: 100%;">${docHeader}<table style="margin-top: 25px;"><thead><tr><th style="width: 10%;">ت</th><th style="width: 60%;">اسم المادة</th><th style="width: 15%;">وحدة القياس</th><th style="width: 15%;">العدد</th></tr></thead><tbody>${tableRowsHTML}</tbody></table><br><br>${docFooter}</div>`;
+                pagesHTML.push(singlePageHTML);
+            }
+
+            const allPagesHTML = pagesHTML.join(pageBreak);
+            const wordStyles = '<html xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">';
+            const printStyles = '<html>';
+            return `${isForPrinting ? printStyles : wordStyles}<head><meta charset="utf-8"><title>طلب شراء رسمي</title><style>body{font-family:'Times New Roman',serif;direction:rtl;font-size:14pt;}@page{size: A4; margin: 1.27cm;} .page-break { page-break-before: always; } table{width:100%;border-collapse:collapse;}th,td{border:1px solid black;padding:8px;vertical-align:middle;text-align: center;}td{font-size:9pt;}th{background-color:#e0e0e0;font-weight:bold;}</style></head><body><div class="WordSection1">${allPagesHTML}</div></body></html>`;
+        }
+
+        function getBalancesReportHtml() {
+            const itemsWithBalance = data.filter(item => item.balance && parseFloat(item.balance) > 0);
+            if (itemsWithBalance.length === 0) {
+                alert('لا توجد مواد لها رصيد لطباعتها.');
+                return null;
+            }
+            const date = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+            const header = `<div style="text-align: center; margin-bottom: 20px;"><h2>مستشفى ام قصر العام</h2><h3>تقرير أرصدة المواد</h3><p>${date}</p></div>`;
+            const cellStyle = `border: 1px solid #ccc; padding: 8px; text-align: center;`;
+            let tableRowsHTML = itemsWithBalance.map((item, index) => {
+                return `<tr><td style="${cellStyle}">${index + 1}</td><td style="${cellStyle} direction: ltr;">${escapeHtml(item.code || '-')}</td><td style="${cellStyle} text-align: right;">${escapeHtml(item.description)}</td><td style="${cellStyle}">${escapeHtml(item.balance)}</td></tr>`;
+            }).join('');
+            const tableHeaderHTML = `<tr><th style="${cellStyle} background: #f2f2f2;">ت</th><th style="${cellStyle} background: #f2f2f2;">رمز المادة</th><th style="${cellStyle} background: #f2f2f2;">اسم المادة</th><th style="${cellStyle} background: #f2f2f2;">الرصيد</th></tr>`;
+            return `<html><head><meta charset="utf-8"><title>تقرير رصيد المواد</title><style>body{font-family: Arial, sans-serif; direction: rtl;} table{width: 100%; border-collapse: collapse; font-size: 11pt;} @page{size: A4; margin: 2cm;}</style></head><body>${header}<table border="1"><thead>${tableHeaderHTML}</thead><tbody>${tableRowsHTML}</tbody></table></body></html>`;
+        }
+
+        // ### CLOUD SYNC FUNCTIONS ###
+        const setSyncMessage = (message, isError = false) => {
+            syncStatusMessageEl.textContent = message;
+            syncStatusMessageEl.className = `text-center mb-4 font-semibold ${isError ? 'text-red-600' : 'text-green-600'}`;
+        };
+
+        const updateLastSyncTime = () => {
+            const timestamp = localStorage.getItem(getStorageKey('lastCloudSync'));
+            if (timestamp) {
+                const date = new Date(parseInt(timestamp));
+                lastSyncTimeEl.textContent = date.toLocaleString('ar-EG');
+            } else {
+                lastSyncTimeEl.textContent = 'لم تتم المزامنة من قبل';
+            }
+        };
+
+        const uploadDataToFirebase = async () => {
+            if (!confirm('هل أنت متأكد من أنك تريد رفع بياناتك الحالية إلى السحابة؟ سيتم الكتابة فوق أي بيانات سحابية موجودة مسبقًا.')) return;
+
+            setSyncMessage('جاري رفع البيانات...', false);
+            uploadToCloudBtn.disabled = true;
+            downloadFromCloudBtn.disabled = true;
+
+            const dataToSync = {};
+            const appDataKeys = [
+                'importedFullData', 'deletedBaseItems', 'editedBaseItems',
+                'permanentCustomItems', 'systemItemBalances', 'medicalAppSessions',
+                'currentWorkSession'
+            ];
+
+            appDataKeys.forEach(key => {
+                const data = localStorage.getItem(getStorageKey(key));
+                if (data !== null) {
+                    dataToSync[key] = data;
+                }
+            });
+
+            try {
+                // Use a user-specific document in Firebase
+                await db.collection("appData").doc(currentUser).set(dataToSync);
+                const syncTime = Date.now();
+                localStorage.setItem(getStorageKey('lastCloudSync'), syncTime);
+                updateLastSyncTime();
+                setSyncMessage('تمت المزامنة بنجاح!', false);
+            } catch (error) {
+                console.error("Error writing document: ", error);
+                setSyncMessage('فشل المزامنة. يرجى المحاولة مرة أخرى.', true);
+            } finally {
+                uploadToCloudBtn.disabled = false;
+                downloadFromCloudBtn.disabled = false;
+            }
+        };
+
+        const downloadDataFromFirebase = async () => {
+            if (!confirm('هل أنت متأكد من أنك تريد تنزيل البيانات من السحابة؟ سيتم الكتابة فوق جميع بياناتك المحلية الحالية.')) return;
+
+            setSyncMessage('جاري تنزيل البيانات...', false);
+            uploadToCloudBtn.disabled = true;
+            downloadFromCloudBtn.disabled = true;
+
+            try {
+                const docRef = db.collection("appData").doc(currentUser);
+                const doc = await docRef.get();
+
+                if (doc.exists) {
+                    const cloudData = doc.data();
+                    const appDataKeys = [
+                        'importedFullData', 'deletedBaseItems', 'editedBaseItems',
+                        'permanentCustomItems', 'systemItemBalances', 'medicalAppSessions',
+                        'currentWorkSession'
+                    ];
+
+                    appDataKeys.forEach(key => localStorage.removeItem(getStorageKey(key)));
+                    for (const key in cloudData) {
+                        if (cloudData.hasOwnProperty(key)) {
+                            localStorage.setItem(getStorageKey(key), cloudData[key]);
+                        }
+                    }
+
+                    const syncTime = Date.now();
+                    localStorage.setItem(getStorageKey('lastCloudSync'), syncTime);
+                    alert('تم تنزيل البيانات بنجاح! سيتم إعادة تحميل الصفحة لتطبيق التغييرات.');
+                    location.reload();
+                } else {
+                    setSyncMessage('لا توجد بيانات محفوظة في السحابة لهذا المستخدم.', true);
+                }
+            } catch (error) {
+                console.error("Error getting document:", error);
+                setSyncMessage('فشل تنزيل البيانات. يرجى المحاولة مرة أخرى.', true);
+            } finally {
+                uploadToCloudBtn.disabled = false;
+                downloadFromCloudBtn.disabled = false;
+            }
+        };
+        
+        // ###############################################################
+        // ### MESSAGING & CALLING FUNCTIONS (MODIFIED FOR FIREBASE) ###
+        // ###############################################################
+        
+        const servers = {
+          iceServers: [ { urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] } ]
+        };
+        
+        async function renderMessagingUsers() {
+            messagingUsers.innerHTML = '';
+            const otherUsers = Object.keys(users).filter(u => u !== currentUser && u !== 'ضيف');
+
+            const userPromises = otherUsers.map(async (user) => {
+                const chatID = [currentUser, user].sort().join('_');
+                const chatDoc = await db.collection('chats').doc(chatID).get();
+                let isUnread = false;
+
+                if (chatDoc.exists && chatDoc.data().lastMessageTimestamp && chatDoc.data().lastMessageSender !== currentUser) {
+                    const lastMsgTimestamp = chatDoc.data().lastMessageTimestamp.toMillis();
+                    const lastSeenKey = `lastSeen_${chatID}`;
+                    const lastSeenTimestamp = localStorage.getItem(lastSeenKey) || 0;
+                    if (lastMsgTimestamp > lastSeenTimestamp) {
+                        isUnread = true;
+                    }
+                }
+                return { user, isUnread };
+            });
+
+            const usersWithStatus = await Promise.all(userPromises);
+
+            usersWithStatus.forEach(({ user, isUnread }) => {
+                const userElement = document.createElement('button');
+                userElement.className = 'w-full text-right p-3 rounded-lg hover:bg-gray-200 flex items-center gap-3 border-b border-gray-200';
+
+                userElement.innerHTML = `
+                    <div class="w-12 h-12 bg-gray-300 rounded-full flex-shrink-0"></div>
+                    <div class="flex-grow flex justify-between items-center">
+                        <span class="font-semibold text-gray-800">${user}</span>
+                        <span class="unread-dot w-2.5 h-2.5 bg-red-500 rounded-full" style="display: ${isUnread ? 'block' : 'none'}"></span>
+                    </div>
+                `;
+
+                if (user === activeChatUser) {
+                    userElement.classList.add('bg-gray-300');
+                }
+
+                userElement.onclick = () => {
+                    activeChatUser = user;
+                    chatHeaderName.textContent = user;
+                    chatHeader.style.display = 'flex';
+
+                    const chatID = [currentUser, activeChatUser].sort().join('_');
+                    const lastSeenKey = `lastSeen_${chatID}`;
+                    localStorage.setItem(lastSeenKey, Date.now());
+                    renderMessagingUsers();
+                    loadChatHistory();
+                    listenForCalls();
+                };
+                messagingUsers.appendChild(userElement);
+            });
+        }
+        
+        function loadChatHistory() {
+            if (unsubscribeChatListener) unsubscribeChatListener();
+
+            if (!activeChatUser) {
+                messagingChatWindow.innerHTML = '<p class="text-center text-gray-500">اختر مستخدماً لبدء المحادثة.</p>';
+                chatHeader.style.display = 'none';
+                return;
+            }
+            const chatID = [currentUser, activeChatUser].sort().join('_');
+            const messagesRef = db.collection('chats').doc(chatID).collection('messages').orderBy('timestamp', 'asc');
+
+            unsubscribeChatListener = messagesRef.onSnapshot(snapshot => {
+                const shouldPlaySound = !snapshot.empty && snapshot.docs[snapshot.docs.length - 1].data().sender !== currentUser;
+
+                messagingChatWindow.innerHTML = '';
+                if (snapshot.empty) {
+                    messagingChatWindow.innerHTML = `<p class="text-center text-gray-500">لا توجد رسائل مع ${activeChatUser}.</p>`;
+                } else {
+                    snapshot.forEach(doc => {
+                        const msg = doc.data();
+                        if (!msg.timestamp) return;
+
+                        const messageElement = document.createElement('div');
+                        const isSender = msg.sender === currentUser;
+                        messageElement.className = `flex items-end gap-2 message-bubble ${isSender ? 'justify-end' : 'justify-start'}`;
+                        
+                        let contentHTML = '';
+                        if(msg.type === 'file') {
+                            contentHTML = `<a href="${msg.content.dataUrl}" download="${msg.content.name}" class="text-blue-600 underline flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                                ${escapeHtml(msg.content.name)}
+                            </a>`;
+                        } else if (msg.type === 'audio') {
+                            contentHTML = `<audio controls src="${msg.content.dataUrl}" class="w-64"></audio>`;
+                        } else if (msg.type === 'session') {
+                            const sessionDataString = JSON.stringify(msg.content.session_data).replace(/"/g, '&quot;');
+                            contentHTML = `<button onclick='handleSessionReceive(${sessionDataString})' class="bg-green-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-600">
+                                📥 تحميل الجلسة (${escapeHtml(msg.content.name)})
+                            </button>`;
+                        } else {
+                            contentHTML = escapeHtml(msg.content);
+                        }
+                        
+                        const deleteButtonHTML = isSender ? `<button class="delete-message-btn text-red-300 hover:text-white" onclick="deleteConversation()" title="حذف المحادثة بالكامل">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
+                        </button>` : '';
+
+                        const messageTime = new Date(msg.timestamp.toDate()).toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'});
+                        const messageBubble = `<div class="max-w-xs md:max-w-md p-3 rounded-xl shadow-sm ${isSender ? 'bg-emerald-200 text-black' : 'bg-white text-black'}">
+                                ${contentHTML}
+                                <div class="text-xs mt-1 text-right ${isSender ? 'text-green-800' : 'text-gray-500'}">${messageTime}</div>
+                            </div>`;
+
+                        messageElement.innerHTML = messageBubble; // Removed delete button from here for simplicity, can be re-added if needed
+                        messagingChatWindow.appendChild(messageElement);
+                    });
+                     if (shouldPlaySound) notificationSound.play();
+                }
+                messagingChatWindow.scrollTop = messagingChatWindow.scrollHeight;
+            }, error => console.error("Error listening to chat history: ", error));
+        }
+        
+        async function sendMessage(content, type = 'text') {
+            if (!activeChatUser || (type === 'text' && !content.trim())) return;
+
+            const chatID = [currentUser, activeChatUser].sort().join('_');
+            const chatRef = db.collection('chats').doc(chatID);
+
+            try {
+                await chatRef.collection('messages').add({
+                    sender: currentUser, receiver: activeChatUser, content: content, type: type, timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                await chatRef.set({
+                    participants: [currentUser, activeChatUser], lastMessage: type === 'text' ? content.substring(0, 30) : `[${type}]`,
+                    lastMessageTimestamp: firebase.firestore.FieldValue.serverTimestamp(), lastMessageSender: currentUser
+                }, { merge: true });
+
+                messageInput.value = '';
+                messageInput.dispatchEvent(new Event('input')); // Trigger input event to update buttons
+            } catch (error) {
+                console.error("Error sending message: ", error);
+                alert("فشل إرسال الرسالة.");
+            }
+        }
+        
+        async function deleteConversation() {
+            if (!activeChatUser) return;
+            const enteredCode = prompt("لحذف المحادثة بالكامل، يرجى إدخال رمز الأمان:");
+            if (enteredCode === SYSTEM_SECURITY_CODE) {
+                if (confirm(`هل أنت متأكد من حذف جميع الرسائل مع ${activeChatUser} بشكل نهائي؟`)) {
+                    const chatID = [currentUser, activeChatUser].sort().join('_');
+                    const messagesRef = db.collection('chats').doc(chatID).collection('messages');
+                    
+                    try {
+                        const querySnapshot = await messagesRef.get();
+                        const batch = db.batch();
+                        querySnapshot.forEach(doc => batch.delete(doc.ref));
+                        await batch.commit();
+                        alert('تم حذف المحادثة.');
+                    } catch (error) {
+                        console.error("Error deleting conversation: ", error);
+                        alert("حدث خطأ أثناء حذف المحادثة.");
+                    }
+                }
+            } else if (enteredCode !== null) {
+                alert("رمز الأمان غير صحيح. لم يتم حذف المحادثة.");
+            }
+        }
+        
+        function handleSessionReceive(sessionData) {
+            if (confirm('هل تريد استبدال جلستك الحالية بهذه الجلسة المستلمة؟ سيتم فقدان العمل غير المحفوظ.')) {
+                selectedItems = sessionData;
+                renderSelectedItems();
+                saveCurrentWork();
+                alert('تم تحميل الجلسة المستلمة بنجاح.');
+                closeMessagingModalBtn.click();
+            }
+        }
+        
+        async function checkUnreadMessages() {
+            if (currentUser === 'ضيف' || messagingModal.style.display === 'flex') {
+                unreadIndicator.style.display = 'none';
+                return;
+            }
+            let hasUnread = false;
+            
+            try {
+                const chatsQuery = db.collection('chats').where('participants', 'array-contains', currentUser);
+                const querySnapshot = await chatsQuery.get();
+
+                for (const doc of querySnapshot.docs) {
+                    const chatData = doc.data();
+                    const chatID = doc.id;
+                    
+                    if (chatData.lastMessageTimestamp && chatData.lastMessageSender !== currentUser) {
+                        const lastMsgTimestamp = chatData.lastMessageTimestamp.toMillis();
+                        const lastSeenKey = `lastSeen_${chatID}`;
+                        const lastSeenTimestamp = localStorage.getItem(lastSeenKey) || 0;
+                        
+                        if (lastMsgTimestamp > lastSeenTimestamp) {
+                            hasUnread = true;
+                            break; 
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error("Error checking for unread messages:", error);
+            }
+
+
+            if (hasUnread) {
+                if (unreadIndicator.style.display === 'none') {
+                    notificationSound.play();
+                }
+                unreadIndicator.style.display = 'block';
+            } else {
+                unreadIndicator.style.display = 'none';
+            }
+        }
+        
+        async function startCall() {
+            if (!activeChatUser) { alert("اختر مستخدماً للاتصال به أولاً."); return; }
+
+            callBtn.classList.add('calling');
+            callStatusEl.textContent = `جاري الاتصال بـ ${activeChatUser}...`;
+            callStatusEl.style.display = 'block';
+
+            peerConnection = new RTCPeerConnection(servers);
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
+            
+            const callDoc = db.collection('calls').doc(currentUser);
+            const offerCandidates = callDoc.collection('offerCandidates');
+            const answerCandidates = callDoc.collection('answerCandidates');
+
+            peerConnection.onicecandidate = event => {
+                event.candidate && offerCandidates.add(event.candidate.toJSON());
+            };
+
+            const offerDescription = await peerConnection.createOffer();
+            await peerConnection.setLocalDescription(offerDescription);
+
+            const offer = { sdp: offerDescription.sdp, type: offerDescription.type };
+            await callDoc.set({ offer, from: currentUser, to: activeChatUser });
+
+            callDoc.onSnapshot(snapshot => {
+                const data = snapshot.data();
+                if (!peerConnection.currentRemoteDescription && data?.answer) {
+                    const answerDescription = new RTCSessionDescription(data.answer);
+                    peerConnection.setRemoteDescription(answerDescription);
+                }
+            });
+
+            answerCandidates.onSnapshot(snapshot => {
+                snapshot.docChanges().forEach(change => {
+                    if (change.type === 'added') {
+                        const candidate = new RTCIceCandidate(change.doc.data());
+                        peerConnection.addIceCandidate(candidate);
+                    }
+                });
+            });
+
+            peerConnection.ontrack = event => {
+                callStatusEl.textContent = `مكالمة جارية مع ${activeChatUser}`;
+                if (!remoteStream) {
+                    remoteStream = new MediaStream();
+                    const remoteAudio = new Audio();
+                    remoteAudio.srcObject = remoteStream;
+                    remoteAudio.autoplay = true;
+                    document.body.appendChild(remoteAudio);
+                }
+                remoteStream.addTrack(event.track);
+            };
+        }
+
+        function listenForCalls() {
+            if (unsubscribeCallListener) unsubscribeCallListener();
+
+            unsubscribeCallListener = db.collection('calls').where('to', '==', currentUser)
+                .onSnapshot(snapshot => {
+                    snapshot.forEach(doc => {
+                        const callData = doc.data();
+                        if (callData.offer && !callData.answer) {
+                            callerNameEl.textContent = `مكالمة واردة من ${callData.from}`;
+                            incomingCallModal.style.display = 'flex';
+                            callSound.play();
+
+                            acceptCallBtn.onclick = async () => {
+                                incomingCallModal.style.display = 'none';
+                                callSound.pause(); callSound.currentTime = 0;
+                                
+                                peerConnection = new RTCPeerConnection(servers);
+                                localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                                localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
+
+                                const callDoc = db.collection('calls').doc(callData.from);
+                                const offerCandidates = callDoc.collection('offerCandidates');
+                                const answerCandidates = callDoc.collection('answerCandidates');
+                                
+                                peerConnection.onicecandidate = event => {
+                                    event.candidate && answerCandidates.add(event.candidate.toJSON());
+                                };
+                                
+                                const offerDescription = new RTCSessionDescription(callData.offer);
+                                await peerConnection.setRemoteDescription(offerDescription);
+                                
+                                const answerDescription = await peerConnection.createAnswer();
+                                await peerConnection.setLocalDescription(answerDescription);
+
+                                const answer = { type: answerDescription.type, sdp: answerDescription.sdp };
+                                await callDoc.update({ answer });
+
+                                offerCandidates.onSnapshot(snapshot => {
+                                    snapshot.docChanges().forEach(change => {
+                                        if (change.type === 'added') {
+                                            const candidate = new RTCIceCandidate(change.doc.data());
+                                            peerConnection.addIceCandidate(candidate);
+                                        }
+                                    });
+                                });
+
+                                peerConnection.ontrack = event => {
+                                    if (!remoteStream) {
+                                        remoteStream = new MediaStream();
+                                        const remoteAudio = new Audio();
+                                        remoteAudio.srcObject = remoteStream;
+                                        remoteAudio.autoplay = true;
+                                        document.body.appendChild(remoteAudio);
+                                    }
+                                    remoteStream.addTrack(event.track);
+                                };
+
+                                callStatusEl.textContent = `مكالمة جارية مع ${callData.from}`;
+                                callStatusEl.style.display = 'block';
+                                callBtn.classList.add('calling');
+                            };
+
+                            rejectCallBtn.onclick = async () => {
+                                incomingCallModal.style.display = 'none';
+                                callSound.pause(); callSound.currentTime = 0;
+                                const callDoc = db.collection('calls').doc(callData.from);
+                                await callDoc.update({ answer: { type: 'hangup' }});
+                            };
+                        } else if (callData.answer?.type === 'hangup') {
+                           endCall();
+                        }
+                    });
+                });
+        }
+
+        function endCall() {
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+            if (remoteStream) {
+                 remoteStream = null;
+                 // remove audio elements
+            }
+            callBtn.classList.remove('calling');
+            callStatusEl.style.display = 'none';
+        }
+        
+        // --- Clock and Date ---
+        function updateClockAndDate() {
+            const now = new Date();
+            const digitalClockEl = document.getElementById('digital-clock-display');
+            const dateEl = document.getElementById('date-display');
+            const hourHand = document.querySelector('.hour-hand');
+            const minuteHand = document.querySelector('.minute-hand');
+
+            // Digital Clock
+            const timeString = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, numberingSystem: 'latn' });
+            digitalClockEl.textContent = timeString;
+
+            // Analog Clock
+            const minutes = now.getMinutes();
+            const hours = now.getHours();
+            const minuteDeg = minutes * 6;
+            const hourDeg = (hours % 12) * 30 + minutes * 0.5;
+            minuteHand.style.transform = `translateX(-50%) rotate(${minuteDeg}deg)`;
+            hourHand.style.transform = `translateX(-50%) rotate(${hourDeg}deg)`;
+
+            // Date (Gregorian and Hijri)
+            const gregorianDate = now.toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            const hijriDate = now.toLocaleDateString('ar-SA-u-ca-islamic', { year: 'numeric', month: 'long', day: 'numeric' });
+            dateEl.textContent = `${gregorianDate} | ${hijriDate}`;
+        }
+        
+        // --- Event Listeners Setup ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const introSky = document.getElementById('intro-sky');
+            setTimeout(() => {
+                introSky.classList.add('hidden');
+                loginScreen.style.display = 'flex';
+                usernameInput.focus();
+            }, 4000);
+            
+            // Initialize Calendar
+            const calendar = new VanillaCalendar('#calendar-container');
+            calendar.init();
+        });
+
+        function handleLogin() {
+            const username = usernameInput.value.trim();
+            const password = passwordInput.value;
+
+            const isGuest = username === 'ضيف';
+            const isValidUser = users[username] && users[username].password === password;
+
+            if (isGuest || isValidUser) {
+                currentUser = username;
+                loginScreen.style.display = 'none';
+                mainContent.classList.remove('hidden');
+
+                if (currentUser === 'ضيف') {
+                    document.getElementById('show-cloud-sync-modal-btn').closest('a').style.display = 'none';
+                    document.getElementById('messaging-btn').style.display = 'none';
+                    document.querySelector('[aria-labelledby="sync-menu-btn"] hr').style.display = 'none';
+                } else {
+                    backgroundSyncInterval = setInterval(checkUnreadMessages, 5000);
+                    listenForCalls();
+                }
+
+                const introLogo = document.getElementById('intro-logo');
+                const finalPlaceholder = document.getElementById('final-logo-placeholder');
+                const mainContainer = document.querySelector('.container');
+                const startRect = introLogo.getBoundingClientRect();
+                const endRect = finalPlaceholder.getBoundingClientRect();
+                const flyingLogo = document.createElement('div');
+                flyingLogo.innerText = 'MSL';
+                flyingLogo.classList.add('flying-logo');
+                flyingLogo.style.cssText = `font-size: ${startRect.height}px; top: ${startRect.top}px; left: ${startRect.left}px; width: ${startRect.width}px; text-align: center;`;
+                document.body.appendChild(flyingLogo);
+                mainContainer.style.opacity = '1';
+                requestAnimationFrame(() => {
+                    flyingLogo.style.fontSize = getComputedStyle(finalPlaceholder).fontSize;
+                    flyingLogo.style.top = `${endRect.top}px`;
+                    flyingLogo.style.left = `${endRect.left}px`;
+                    flyingLogo.style.color = getComputedStyle(finalPlaceholder).color;
+                    flyingLogo.style.textShadow = 'none';
+                });
+                flyingLogo.addEventListener('transitionend', () => {
+                    finalPlaceholder.style.opacity = '1';
+                    flyingLogo.remove();
+                }, { once: true });
+                
+                initializeData();
+                loadCurrentWork();
+                renderSavedSessions();
+                
+                setInterval(updateClockAndDate, 1000);
+                updateClockAndDate();
+
+            } else {
+                loginError.style.display = 'block';
+            }
+        }
+        
+        loginBtn.addEventListener('click', handleLogin);
+        passwordInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleLogin(); });
+        usernameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleLogin(); });
+
+        document.getElementById('clock-icon').addEventListener('click', () => {
+            isAnalogClock = !isAnalogClock;
+            document.getElementById('digital-clock-display').classList.toggle('hidden', isAnalogClock);
+            document.getElementById('analog-clock-display').classList.toggle('hidden', !isAnalogClock);
+        });
+
+        document.getElementById('date-icon').addEventListener('click', () => {
+            document.getElementById('calendar-modal').style.display = 'flex';
+        });
+        
+        document.getElementById('calendar-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'calendar-modal') {
+                e.target.style.display = 'none';
+            }
+        });
+
+
+        logoutBtn.addEventListener('click', () => {
+            if (confirm('هل أنت متأكد من رغبتك في تسجيل الخروج؟')) {
+                if (backgroundSyncInterval) clearInterval(backgroundSyncInterval);
+                if (unsubscribeCallListener) unsubscribeCallListener();
+                location.reload();
+            }
+        });
+
+        searchInput.addEventListener('input', performSearch);
+        clearBtn.addEventListener('click', clearAll);
+        sortBtn.addEventListener('click', () => {
+            if (selectedItems.length < 2) return;
+            isSortedAlphabetically = !isSortedAlphabetically;
+
+            if (isSortedAlphabetically) {
+                selectedItems.sort((a, b) => a.description.localeCompare(b.description, 'ar'));
+                sortBtn.innerHTML = 'إلغاء الترتيب';
+                sortBtn.classList.remove('bg-yellow-500', 'hover:bg-yellow-600');
+                sortBtn.classList.add('bg-cyan-600', 'hover:bg-cyan-700');
+            } else {
+                selectedItems.sort((a, b) => a.originalIndex - b.originalIndex);
+                sortBtn.innerHTML = 'ترتيب أبجدي';
+                sortBtn.classList.add('bg-yellow-500', 'hover:bg-yellow-600');
+                sortBtn.classList.remove('bg-cyan-600', 'hover:bg-cyan-700');
+            }
+            renderSelectedItems();
+            saveCurrentWork();
+        });
+
+        document.getElementById('export-doc-btn').addEventListener('click', (e) => { e.preventDefault(); exportAsDoc(); exportMenu.classList.add('hidden'); });
+        document.getElementById('export-excel-btn').addEventListener('click', (e) => { e.preventDefault(); exportAsExcel(); exportMenu.classList.add('hidden'); });
+        document.getElementById('export-purchase-list-btn').addEventListener('click', (e) => { e.preventDefault(); exportAsPurchaseListDoc(); exportMenu.classList.add('hidden'); });
+        document.getElementById('export-official-purchase-request-btn').addEventListener('click', (e) => { e.preventDefault(); exportAsOfficialPurchaseRequest(); exportMenu.classList.add('hidden'); });
+        document.getElementById('export-balances-doc-btn').addEventListener('click', (e) => { e.preventDefault(); exportBalancesAsDoc(); exportMenu.classList.add('hidden'); });
+        document.getElementById('export-balances-excel-btn').addEventListener('click', (e) => { e.preventDefault(); exportBalancesAsExcel(); exportMenu.classList.add('hidden'); });
+        document.getElementById('print-official-purchase-request-btn').addEventListener('click', (e) => { e.preventDefault(); printContent(getOfficialPurchaseRequestHtml(true), 'طلب شراء رسمي'); printMenu.classList.add('hidden'); });
+        document.getElementById('print-purchase-list-btn').addEventListener('click', (e) => { e.preventDefault(); printContent(getPurchaseListHtml(), 'قائمة شراء'); printMenu.classList.add('hidden'); });
+        document.getElementById('print-needs-list-btn').addEventListener('click', (e) => { e.preventDefault(); printContent(getNeedsListHtml(true), 'قائمة احتياج'); printMenu.classList.add('hidden'); });
+        document.getElementById('print-balances-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            const html = getBalancesReportHtml();
+            if (html) printContent(html, 'تقرير رصيد المواد');
+            printMenu.classList.add('hidden');
+        });
+
+        selectedItemsList.addEventListener('input', handleInputChange);
+        selectedItemsList.addEventListener('click', handleListActions);
+        menuButton.addEventListener('click', () => { exportMenu.classList.toggle('hidden'); printMenu.classList.add('hidden'); });
+        syncMenuBtn.addEventListener('click', () => { syncMenu.classList.toggle('hidden'); printMenu.classList.add('hidden'); exportMenu.classList.add('hidden'); });
+        printMenuBtn.addEventListener('click', () => { printMenu.classList.toggle('hidden'); exportMenu.classList.add('hidden'); syncMenu.classList.add('hidden'); });
+        document.addEventListener('click', (event) => {
+            if (!menuButton.contains(event.target) && !exportMenu.contains(event.target)) { exportMenu.classList.add('hidden'); }
+            if (!syncMenuBtn.contains(event.target) && !syncMenu.contains(event.target)) { syncMenu.classList.add('hidden'); }
+            if (!printMenuBtn.contains(event.target) && !printMenu.contains(event.target)) { printMenu.classList.add('hidden'); }
+            if (!attachBtn.contains(event.target) && !attachmentMenu.contains(event.target)) { attachmentMenu.classList.add('hidden'); }
+        });
+        exportSystemDataBtn.addEventListener('click', (e) => { e.preventDefault(); exportSystemData(); syncMenu.classList.add('hidden'); });
+        importSystemDataBtn.addEventListener('click', (e) => { e.preventDefault(); if (checkSecurityCode()) { importFileInput.click(); } syncMenu.classList.add('hidden'); });
+        resetSystemDataBtn.addEventListener('click', (e) => { e.preventDefault(); resetSystemData(); syncMenu.classList.add('hidden'); });
+        importFileInput.addEventListener('change', importSystemData);
+        showBalancePageBtn.addEventListener('click', () => {
+            balanceManagementPage.style.display = 'block';
+            renderBalanceItems();
+        });
+        cancelAddItemBtn.addEventListener('click', () => { addItemModal.style.display = 'none'; });
+        confirmAddItemBtn.addEventListener('click', () => {
+            const newDesc = newItemDescInput.value.trim();
+            if (!newDesc) { alert('يرجى ملء حقل وصف المادة.'); return; }
+            addItem({ code: newItemCodeInput.value.trim() || null, description: newDesc, unit: newItemUnitInput.value.trim() });
+            newItemCodeInput.value = ''; newItemDescInput.value = ''; newItemUnitInput.value = '';
+            addItemModal.style.display = 'none';
+        });
+        showUpdateSystemModalBtn.addEventListener('click', () => { updateSystemModal.style.display = 'flex'; });
+        cancelUpdateSystemBtn.addEventListener('click', () => { updateSystemModal.style.display = 'none'; });
+        confirmUpdateSystemBtn.addEventListener('click', () => {
+            const permanentCode = permanentItemCodeInput.value.trim();
+            const permanentDesc = permanentItemDescInput.value.trim();
+            const permanentUnit = permanentItemUnitInput.value.trim();
+            if (!permanentDesc || !permanentUnit) { alert('لإضافة مادة دائمية، يرجى ملء حقلي الوصف والوحدة.'); return; }
+            if (permanentCode && data.some(item => item.code === permanentCode)) { alert('هذا الرمز موجود بالفعل. يرجى استخدام رمز فريد آخر.'); return; }
+            const newItem = { code: permanentCode, description: permanentDesc, unit: permanentUnit };
+            data.push(newItem);
+            const customItems = JSON.parse(localStorage.getItem(getStorageKey('permanentCustomItems')) || '[]');
+            customItems.push(newItem);
+            localStorage.setItem(getStorageKey('permanentCustomItems'), JSON.stringify(customItems));
+            localStorage.removeItem(getStorageKey('importedFullData'));
+            alert(`تمت إضافة المادة "${permanentDesc}" بشكل دائمي.`);
+            permanentItemCodeInput.value = ''; permanentItemDescInput.value = ''; permanentItemUnitInput.value = '';
+            updateSystemModal.style.display = 'none';
+        });
+
+        toggleSessionsPanelBtn.addEventListener('click', () => { sessionsPanel.classList.add('open'); });
+        closeSessionsPanelBtn.addEventListener('click', () => { sessionsPanel.classList.remove('open'); });
+        saveSessionBtn.addEventListener('click', saveSessionToHistory);
+        sessionsList.addEventListener('click', (e) => {
+            const target = e.target;
+            if (target.closest('.load-session-btn')) { loadSessionFromHistory(target.closest('.load-session-btn').dataset.timestamp); }
+            else if (target.closest('.delete-session-btn')) { deleteSessionFromHistory(target.closest('.delete-session-btn').dataset.timestamp); }
+        });
+        showManageItemsModalBtn.addEventListener('click', () => {
+            populateManageableItemsList();
+            manageItemsModal.style.display = 'flex';
+        });
+        closeManageModalBtn.addEventListener('click', () => { manageItemsModal.style.display = 'none'; });
+        showBulkAddModalBtn.addEventListener('click', () => {
+            bulkAddModal.style.display = 'flex';
+            bulkAddTextarea.focus();
+        });
+        cancelBulkAddBtn.addEventListener('click', () => { bulkAddModal.style.display = 'none'; });
+        confirmBulkAddBtn.addEventListener('click', handleBulkAdd);
+        showBulkBalanceModalBtn.addEventListener('click', () => {
+            bulkBalanceModal.style.display = 'flex';
+            bulkBalanceTextarea.focus();
+        });
+        cancelBulkBalanceBtn.addEventListener('click', () => { bulkBalanceModal.style.display = 'none'; });
+        confirmBulkBalanceBtn.addEventListener('click', handleBulkBalanceAdd);
+        finalLogoPlaceholder.addEventListener('click', () => { aboutModal.style.display = 'flex'; });
+        closeAboutModalBtn.addEventListener('click', () => { aboutModal.style.display = 'none'; });
+        aboutModal.addEventListener('click', (e) => { if (e.target.id === 'about-modal') { aboutModal.style.display = 'none'; } });
+        importSessionsBtn.addEventListener('click', () => importSessionsFileInput.click());
+        exportSessionsBtn.addEventListener('click', exportSessions);
+        importSessionsFileInput.addEventListener('change', importSessions);
+        manageItemsSearchInput.addEventListener('input', (e) => { populateManageableItemsList(e.target.value); });
+        manageableItemsList.addEventListener('click', (e) => {
+            const target = e.target;
+            if (target.closest('.delete-item-btn')) {
+                const button = target.closest('.delete-item-btn');
+                const code = button.dataset.code;
+                const desc = button.dataset.desc;
+                const unit = button.dataset.unit;
+                const itemIdentifier = code ? `ذات الرمز ${code}` : `"${desc}"`;
+                if (confirm(`هل أنت متأكد من حذف المادة ${itemIdentifier}؟ سيتم حذفها نهائياً من النظام.`)) {
+                    const isBaseItem = code && baseData.some(item => item.code === code);
+                    if (isBaseItem) {
+                        const deletedCodes = JSON.parse(localStorage.getItem(getStorageKey('deletedBaseItems')) || '[]');
+                        if (!deletedCodes.includes(code)) {
+                            deletedCodes.push(code);
+                            localStorage.setItem(getStorageKey('deletedBaseItems'), JSON.stringify(deletedCodes));
+                        }
+                    } else {
+                        let customItems = JSON.parse(localStorage.getItem(getStorageKey('permanentCustomItems')) || '[]');
+                        const originalLength = customItems.length;
+                        if (code) {
+                            customItems = customItems.filter(item => item.code !== code);
+                        } else {
+                            const indexToDelete = customItems.findIndex(item => !item.code && item.description === desc && item.unit === unit);
+                            if (indexToDelete > -1) {
+                                customItems.splice(indexToDelete, 1);
+                            }
+                        }
+                        if (customItems.length < originalLength) {
+                             localStorage.setItem(getStorageKey('permanentCustomItems'), JSON.stringify(customItems));
+                        }
+                    }
+                    localStorage.removeItem(getStorageKey('importedFullData'));
+                    initializeData();
+                    populateManageableItemsList(manageItemsSearchInput.value);
+                    alert('تم حذف المادة بنجاح.');
+                }
+            }
+            else if (target.closest('.edit-item-btn')) {
+                const button = target.closest('.edit-item-btn');
+                const code = button.dataset.code;
+                if (!code) {
+                    alert('لا يمكن تعديل مادة بدون رمز. يرجى حذفها وإضافتها من جديد.');
+                    return;
+                }
+                const itemToEdit = data.find(item => item.code === code);
+                if (itemToEdit) {
+                    editItemOriginalCode.value = itemToEdit.code;
+                    editItemCode.value = itemToEdit.code;
+                    editItemDesc.value = itemToEdit.description;
+                    editItemUnit.value = itemToEdit.unit || '';
+                    editItemSection.style.display = 'block';
+                    editItemCode.focus();
+                }
+            }
+        });
+        cancelEditBtn.addEventListener('click', () => { editItemSection.style.display = 'none'; });
+        saveEditBtn.addEventListener('click', () => {
+            const originalCode = editItemOriginalCode.value, newCode = editItemCode.value.trim(), newDesc = editItemDesc.value.trim(), newUnit = editItemUnit.value.trim();
+            if (!newCode || !newDesc || !newUnit) { alert('الرمز والوصف والوحدة لا يمكن أن تكون فارغة.'); return; }
+            if (newCode !== originalCode && data.some(item => item.code === newCode)) { alert('هذا الرمز مستخدم بالفعل. يرجى اختيار رمز فريد آخر.'); return; }
+            const isBaseItem = baseData.some(item => item.code === originalCode);
+            const deletedCodes = JSON.parse(localStorage.getItem(getStorageKey('deletedBaseItems')) || '[]'), editedItems = JSON.parse(localStorage.getItem(getStorageKey('editedBaseItems')) || '{}');
+            let customItems = JSON.parse(localStorage.getItem(getStorageKey('permanentCustomItems')) || '[]');
+            if (isBaseItem) {
+                if (!deletedCodes.includes(originalCode)) { deletedCodes.push(originalCode); }
+                delete editedItems[originalCode];
+                customItems.push({ code: newCode, description: newDesc, unit: newUnit });
+            } else {
+                const itemInCustom = customItems.find(item => item.code === originalCode);
+                if (itemInCustom) { Object.assign(itemInCustom, {code: newCode, description: newDesc, unit: newUnit}); }
+                else { customItems.push({ code: newCode, description: newDesc, unit: newUnit }); }
+            }
+            localStorage.setItem(getStorageKey('deletedBaseItems'), JSON.stringify(deletedCodes));
+            localStorage.setItem(getStorageKey('editedBaseItems'), JSON.stringify(editedItems));
+            localStorage.setItem(getStorageKey('permanentCustomItems'), JSON.stringify(customItems));
+            localStorage.removeItem(getStorageKey('importedFullData'));
+            initializeData();
+            populateManageableItemsList(manageItemsSearchInput.value);
+            editItemSection.style.display = 'none';
+            alert('تم تحديث المادة بنجاح.');
+        });
+        closeBalancePageBtn.addEventListener('click', () => {
+            if (Object.keys(unsavedBalanceChanges).length > 0) {
+                if (confirm('توجد تعديلات غير محفوظة. هل تريد بالتأكيد إغلاق النافذة وتجاهل التغييرات؟')) {
+                    unsavedBalanceChanges = {}; updateSaveStatus(false); recentlyEditedCodes = [];
+                    balanceManagementPage.style.display = 'none';
+                }
+            } else { balanceManagementPage.style.display = 'none'; }
+        });
+        balanceSearchInput.addEventListener('input', (e) => { renderBalanceItems(e.target.value); });
+        balanceItemsList.addEventListener('input', (event) => { if (event.target.classList.contains('balance-input')) { handleBalanceInput(event); } });
+        balanceItemsList.addEventListener('change', (event) => { if (event.target.classList.contains('balance-input')) { handleBalanceChangeAndReorder(event); } });
+        saveBalanceChangesBtn.addEventListener('click', saveBalanceChanges);
+        clearAllBalancesBtn.addEventListener('click', clearAllBalances);
+        showCloudSyncModalBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            syncMenu.classList.add('hidden');
+            syncStatusMessageEl.textContent = '';
+            updateLastSyncTime();
+            cloudSyncModal.style.display = 'flex';
+        });
+        cancelSyncModalBtn.addEventListener('click', () => {
+            cloudSyncModal.style.display = 'none';
+        });
+        uploadToCloudBtn.addEventListener('click', uploadDataToFirebase);
+        downloadFromCloudBtn.addEventListener('click', downloadDataFromFirebase);
+
+        // ### MESSAGING EVENT LISTENERS (MODIFIED) ###
+        messagingBtn.addEventListener('click', () => {
+            unreadIndicator.style.display = 'none';
+            messagingModal.style.display = 'flex';
+            renderMessagingUsers(); // Now async
+            loadChatHistory(); // Will show placeholder until a user is clicked
+        });
+        closeMessagingModalBtn.addEventListener('click', () => {
+            messagingModal.style.display = 'none';
+            if(unsubscribeChatListener) {
+                unsubscribeChatListener();
+                unsubscribeChatListener = null;
+            }
+            if (unsubscribeCallListener) {
+                unsubscribeCallListener();
+                unsubscribeCallListener = null;
+            }
+            activeChatUser = null;
+            endCall();
+        });
+        sendMessageBtn.addEventListener('click', () => sendMessage(messageInput.value, 'text'));
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage(messageInput.value, 'text');
+        });
+        
+        messageInput.addEventListener('input', () => {
+            const hasText = messageInput.value.trim().length > 0;
+            recordVoiceBtn.classList.toggle('hidden', hasText);
+            sendMessageBtn.classList.toggle('hidden', !hasText);
+        });
+
+
+        attachBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            attachmentMenu.classList.toggle('hidden');
+        });
+        sendFileBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            attachmentMenu.classList.add('hidden');
+            attachmentFileInput.click();
+        });
+        sendSessionBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            attachmentMenu.classList.add('hidden');
+            if (!activeChatUser) {
+                alert("يرجى اختيار مستخدم أولاً.");
+                return;
+            }
+            if(selectedItems.length === 0) {
+                alert("لا يمكن ارسال جلسة فارغة.");
+                return;
+            }
+            const sessionContent = {
+                session_data: selectedItems,
+                name: `جلسة (${currentUser} ${new Date().toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'})}).json`
+            };
+            sendMessage(sessionContent, 'session');
+        });
+
+        attachmentFileInput.addEventListener('change', (event) => {
+            const files = event.target.files;
+            if (!files.length) return;
+            if(!activeChatUser) { alert("يرجى اختيار مستخدم أولاً."); return; }
+            for (const file of files) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const fileData = {
+                        name: file.name,
+                        type: file.type,
+                        size: file.size,
+                        dataUrl: e.target.result
+                    };
+                    sendMessage(fileData, 'file');
+                };
+                reader.readAsDataURL(file);
+            }
+            attachmentFileInput.value = '';
+        });
+
+        recordVoiceBtn.addEventListener('click', async () => {
+            if (!activeChatUser) {
+                alert("يرجى اختيار مستخدم أولاً.");
+                return;
+            }
+            if (isRecording) {
+                mediaRecorder.stop();
+                recordVoiceBtn.classList.remove('recording');
+                isRecording = false;
+            } else {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    mediaRecorder.start();
+                    audioChunks = [];
+                    recordVoiceBtn.classList.add('recording');
+                    isRecording = true;
+
+                    mediaRecorder.addEventListener("dataavailable", event => {
+                        audioChunks.push(event.data);
+                    });
+
+                    mediaRecorder.addEventListener("stop", () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                        const reader = new FileReader();
+                        reader.readAsDataURL(audioBlob);
+                        reader.onloadend = () => {
+                            const base64data = reader.result;
+                            sendMessage({ dataUrl: base64data }, 'audio');
+                        };
+                        stream.getTracks().forEach(track => track.stop()); // Stop mic access
+                    });
+                } catch (err) {
+                    alert("لا يمكن الوصول إلى المايكروفون. يرجى التأكد من إعطاء الإذن.");
+                    console.error("Error accessing microphone:", err);
+                }
+            }
+        });
+
+        callBtn.addEventListener('click', () => {
+            if (callBtn.classList.contains('calling')) {
+                endCall();
+            } else {
+                startCall();
+            }
+        });
+    </script>
+
+</body>
+</html>
